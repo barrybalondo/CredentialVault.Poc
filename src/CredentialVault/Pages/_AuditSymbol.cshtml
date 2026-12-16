@@ -1,0 +1,16 @@
+@using CredentialVault.Pages
+@model string
+@{
+    var title = AuditModel.CategoryName(Model);
+    var (icon, style) = Model switch
+    {
+        "SignIn" => ("login", "bg-secondary-subtle text-secondary-emphasis"),
+        "Change" => ("edit", "bg-primary-subtle text-primary-emphasis"),
+        "Admin" => ("shield", "audit-admin"),
+        _ => ("eye", "bg-warning-subtle text-warning-emphasis")
+    };
+}
+<span class="audit-symbol @style" title="@title">
+    <partial name="_Icon" model="icon" />
+    <span class="visually-hidden">@title</span>
+</span>

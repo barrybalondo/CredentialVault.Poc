@@ -1,0 +1,15 @@
+Hi {{DisplayName}},
+
+Use this code to finish signing in to Credential Vault:
+
+    {{Code}}
+
+The code expires in {{ExpiryMinutes}} minutes. Requested {{RequestedAt}}.
+
+Didn't try to sign in? Someone may know your password. Change it here and tell your admin:
+{{ChangePasswordUrl}}
+
+We'll never ask you for this code. Don't share it with anyone, including IT.
+
+--
+This is an automated message from Credential Vault. Replies to this address aren't read.

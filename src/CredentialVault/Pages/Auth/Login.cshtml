@@ -1,0 +1,67 @@
+@page
+@model CredentialVault.Pages.Auth.LoginModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Sign in";
+}
+@if (Model.LockedUntil is DateTimeOffset until)
+{
+    <partial name="_Locked" model="until" />
+}
+else if (Model.Idle)
+{
+    <div class="text-center">
+        <div class="status-icon bg-primary-subtle text-primary-emphasis"><partial name="_Icon" model='"logout"' /></div>
+        <h1 class="h5 mb-2">You were signed out</h1>
+        <p class="text-body-secondary mb-4">You weren't active for 15 minutes, so we signed you out to protect your secrets.</p>
+        <a asp-page="Login" class="btn btn-primary">Sign in again</a>
+    </div>
+}
+else
+{
+    <h1 class="h4 mb-1">Sign in</h1>
+    <p class="text-body-secondary mb-4">Use the email and password for your Credential Vault account.</p>
+    @if (TempData["AccountStatus"] is string message)
+    {
+        <form-alert tone="info" message="@message" />
+    }
+    <form method="post" novalidate>
+        <form-alert heading="Unable to sign in" />
+        <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input class="form-control" id="email" name="email" type="email" value="@Model.Email" field-error="email" data-required-message="Enter your email." autocomplete="username" maxlength="256" required />
+        </div>
+        <div class="d-flex justify-content-between align-items-baseline">
+            <label class="form-label" for="password">Password</label>
+            <a class="small" asp-page="ForgotPassword">Forgot password?</a>
+        </div>
+        <div class="input-group mb-3">
+            <input class="form-control" id="password" name="password" field-error="password" data-required-message="Enter your password." type="password" autocomplete="current-password" required />
+            <button type="button" class="btn btn-outline-secondary btn-icon password-toggle" data-password-toggle aria-label="Show password">
+                <partial name="_Icon" model='"eye"' />
+            </button>
+        </div>
+        <div class="form-check mb-4">
+            <input class="form-check-input" id="rememberEmail" name="rememberEmail" type="checkbox" value="true"
+                   checked="@Model.RememberEmail" aria-describedby="rememberEmailHint" />
+            <label class="form-check-label" for="rememberEmail">Remember my email on this browser</label>
+            <div class="form-text" id="rememberEmailHint">Anyone using this browser can see your email for up to 30 days.</div>
+            <div class="small text-danger" id="forgetEmailError" role="alert" hidden>Couldn't remove the saved email. Uncheck the box to try again.</div>
+        </div>
+        <button class="btn btn-primary w-100" data-pending="Signing in…">Sign in</button>
+    </form>
+    @if (Model.HasSavedEmail)
+    {
+        <form id="forgetEmail" method="post" asp-page-handler="ForgetEmail"></form>
+    }
+    <script src="~/auth.js" defer asp-append-version="true"></script>
+}
+@section Footer {
+    @if (Model.LockedUntil == null && !Model.Idle)
+    {
+        <p class="small text-body-secondary mt-4 mb-0 text-center">
+            <a asp-page="ForgotPassword">Lost your invitation?</a>
+            <br />No account? An admin has to add you.
+        </p>
+    }
+}

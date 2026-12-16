@@ -1,0 +1,10 @@
+Hi {{DisplayName}},
+
+On {{RequestedAt}}, someone asked to change the sign-in email for your Credential Vault account to {{NewEmail}}.
+
+Nothing changes until the new address is confirmed. After that, sign-in and codes use the new address.
+
+Didn't ask for this? Someone may know your password. Change your password: {{ChangePasswordUrl}} and tell your admin.
+
+--
+This is an automated message from Credential Vault. Replies to this address aren't read.

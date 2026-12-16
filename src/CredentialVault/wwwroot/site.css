@@ -1,0 +1,123 @@
+body { background: #f4f6f9; }
+.vault-container { max-width: 1320px; }
+.avatar {
+    display: inline-grid;
+    place-items: center;
+    height: 28px;
+    width: 28px;
+    font-size: .75rem;
+    font-weight: 600;
+}
+.ico { width: 16px; height: 16px; flex-shrink: 0; pointer-events: none; }
+.btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    flex-shrink: 0;
+}
+.vault-dialog { width: min(440px, 94vw); color: var(--bs-body-color); }
+.vault-dialog::backdrop { background: rgb(10 19 36 / 50%); }
+body:has(.vault-dialog[open]) { overflow: hidden; }
+.table-responsive { position: relative; }
+
+.auth-page .card { max-width: 420px; overflow-wrap: anywhere; }
+.auth-brand .ico, .status-icon .ico { width: 26px; height: 26px; }
+.status-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    margin: 0 auto 1rem;
+}
+.btn-icon.password-toggle { width: 42px; height: auto; }
+.code-input {
+    font-family: SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 1.75rem;
+    letter-spacing: .5em;
+    text-align: center;
+    padding-left: .5em;
+}
+
+.audit-table {
+    table-layout: fixed;
+    min-width: 720px;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: clip;
+}
+.audit-table th, .audit-table td { padding: .55rem .75rem; }
+.audit-table tr:last-child > * { border-bottom: none; }
+.audit-table .selected > * { --bs-table-bg-state: #e7f1ff; }
+.audit-meta dt {
+    font-weight: 400;
+    font-size: .75rem;
+    text-transform: uppercase;
+    color: #5c636a;
+    letter-spacing: .04em;
+    margin-bottom: .2rem;
+}
+.audit-meta dd { margin-bottom: .9rem; overflow-wrap: anywhere; }
+.audit-symbol {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgb(33 37 41 / 12%);
+}
+.audit-admin { background: #efe7fb; color: #5a2ea6; }
+
+/* Native dialogs use the Bootstrap modal sections without the .modal wrapper. */
+.vault-dialog {
+    --bs-modal-padding: 1rem;
+    --bs-modal-header-padding: 1rem;
+    --bs-modal-header-padding-x: 1rem;
+    --bs-modal-header-padding-y: 1rem;
+    --bs-modal-header-border-width: var(--bs-border-width);
+    --bs-modal-header-border-color: var(--bs-border-color);
+    --bs-modal-footer-border-width: var(--bs-border-width);
+    --bs-modal-footer-border-color: var(--bs-border-color);
+    --bs-modal-footer-gap: .5rem;
+    --bs-modal-title-line-height: 1.5;
+}
+
+.suggestions {
+    position: fixed;
+    z-index: 1030;
+    max-width: calc(100vw - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+
+.suggestions [role="option"] { cursor: pointer; }
+.suggestions [aria-selected="true"] {
+    background: var(--bs-primary-bg-subtle);
+    box-shadow: inset 3px 0 var(--bs-primary);
+}
+
+.suggestions mark {
+    padding: 0;
+    color: inherit;
+    font-weight: 700;
+    background: transparent;
+}
+
+.invalid-feedback { overflow-wrap: anywhere; }
+.alert-danger:focus { outline: 0; box-shadow: 0 0 0 .2rem rgba(var(--bs-danger-rgb), .2); }
+button.submitting {
+    display: inline-flex;
+    align-items: center !important;
+    justify-content: center;
+    gap: .375rem !important;
+    padding-inline: .125rem;
+    white-space: nowrap;
+    cursor: wait;
+}

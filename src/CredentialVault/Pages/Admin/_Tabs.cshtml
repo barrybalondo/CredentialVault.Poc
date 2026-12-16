@@ -1,0 +1,33 @@
+@model CredentialVault.Pages.Admin.AdminTabs
+@{
+    var current = ViewContext.RouteData.Values["page"]?.ToString();
+}
+<link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+<h1 class="h3 mb-1">Administration</h1>
+<p class="text-body-secondary mb-4">
+    @if (current == "/Admin/Certificates")
+    {
+        <span>Monitor the certificate that protects the vault’s master key. Your server administrator handles renewal.</span>
+    }
+    else
+    {
+        <span>Admins manage teams and people. They can't open a team's secrets unless they're a member, and personal vaults stay private to their owner.</span>
+    }
+</p>
+<ul class="nav nav-tabs mb-3 admin-tabs">
+    <li class="nav-item">
+        <a class="nav-link @(current == "/Admin/Teams" ? "active" : "")" asp-page="/Admin/Teams" aria-current="@(current == "/Admin/Teams" ? "page" : null)">
+            Teams <span class="badge rounded-pill text-bg-light border ms-1">@Model.TeamCount</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(current == "/Admin/Index" ? "active" : "")" asp-page="/Admin/Index" aria-current="@(current == "/Admin/Index" ? "page" : null)">
+            Users <span class="badge rounded-pill text-bg-light border ms-1">@Model.UserCount</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(current == "/Admin/Certificates" ? "active" : "")" asp-page="/Admin/Certificates" aria-current="@(current == "/Admin/Certificates" ? "page" : null)">
+            Certificates
+        </a>
+    </li>
+</ul>

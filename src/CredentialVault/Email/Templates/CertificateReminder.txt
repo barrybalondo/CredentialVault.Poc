@@ -1,0 +1,11 @@
+Hi {{DisplayName}},
+
+Your vault encryption certificate {{Timing}}, at {{Expiration}} ({{Interval}}).
+
+Ask your server administrator to replace the certificate and verify access to the vault. Keep the current recovery files until the replacement has been verified.
+
+View certificate health in Administration
+{{CertificateUrl}}
+
+--
+This is an automated message from Credential Vault. Replies to this address aren't read.

@@ -1,0 +1,13 @@
+Hi {{DisplayName}},
+
+You asked to use this address for your Credential Vault account.
+
+Confirm email address:
+{{ConfirmUrl}}
+
+The link expires in {{ExpiryHours}} hours. Until you confirm, sign-in and codes keep using {{OldEmail}}.
+
+Didn't ask for this? Ignore this email and nothing changes.
+
+--
+This is an automated message from Credential Vault. Replies to this address aren't read.

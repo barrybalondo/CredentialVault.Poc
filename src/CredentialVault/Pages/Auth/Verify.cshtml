@@ -1,0 +1,37 @@
+@page
+@model CredentialVault.Pages.Auth.VerifyModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["BackToSignIn"] = Model.LockedUntil == null;
+    ViewData["Title"] = "Enter your code";
+}
+@if (Model.LockedUntil is DateTimeOffset until)
+{
+    <partial name="_Locked" model="until" />
+}
+else
+{
+    <div class="text-center">
+        <div class="status-icon bg-primary-subtle text-primary-emphasis"><partial name="_Icon" model='"mail"' /></div>
+        <h1 class="h4 mb-2">Check your email</h1>
+        <p class="text-body-secondary mb-4">We sent a 6-digit code to <strong>@Model.MaskedEmail</strong>. Enter it to finish signing in.</p>
+    </div>
+    @if (TempData["AccountStatus"] is string message)
+    {
+        <form-alert tone="info" message="@message" />
+    }
+    <form method="post" novalidate asp-page="Verify" asp-page-handler="">
+        <form-alert heading="Unable to verify your sign-in" />
+        <label class="form-label" for="code">Code</label>
+        <input class="form-control code-input" id="code" name="code" field-error="code" data-required-message="Enter the 6-digit code." autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required />
+        <div class="form-check mt-3">
+            <input class="form-check-input" id="rememberDevice" name="rememberDevice" type="checkbox" value="true" checked="@Model.RememberDevice" />
+            <label class="form-check-label" for="rememberDevice">Don't ask for a code on this device again</label>
+        </div>
+        <button class="btn btn-primary w-100 mt-4" data-pending="Verifying…">Verify</button>
+    </form>
+    <form method="post" asp-page-handler="Resend" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 small">
+        <span class="text-body-secondary">No email? Check your junk folder.</span>
+        <button class="btn btn-link btn-sm p-0" data-pending="Sending code…">Send a new code</button>
+    </form>
+}

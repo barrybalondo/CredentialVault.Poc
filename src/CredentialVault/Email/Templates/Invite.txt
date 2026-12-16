@@ -1,0 +1,13 @@
+Hi {{DisplayName}},
+
+{{InvitedBy}} added you to Credential Vault, where your team keeps shared passwords, keys and logins.
+
+Set your password:
+{{SetPasswordUrl}}
+
+The link works once and expires in {{ExpiryHours}} hours. If it expires, ask {{InvitedBy}} to send a new one.
+
+How you'll sign in: your email and password, then a 6-digit code that we email you each time.
+
+--
+This is an automated message from Credential Vault. Replies to this address aren't read.

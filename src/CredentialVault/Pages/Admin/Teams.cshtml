@@ -1,0 +1,123 @@
+@page
+@model CredentialVault.Pages.Admin.TeamsModel
+@{
+    ViewData["Title"] = "Administration · Teams";
+    var teamName = Model.ModelState["name"]?.AttemptedValue;
+    var firstOwner = Model.SelectedOwner;
+}
+<partial name="_Tabs" model="Model.Tabs" />
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <p class="mb-0 small text-body-secondary">Open Members to manage Owners. Team Owners can also manage other members.</p>
+    <button class="btn btn-primary d-inline-flex align-items-center gap-2" data-bs-toggle="collapse" data-bs-target="#newTeam"
+            aria-controls="newTeam" aria-expanded="false">
+        <partial name="_Icon" model='"plus"' />
+        New team
+    </button>
+</div>
+<div class="collapse" id="newTeam">
+    <div class="card shadow-sm border-0 mb-3">
+        <form method="post" novalidate asp-page-handler="Create" class="card-body">
+            <div class="row g-2">
+                <div class="col-md">
+                    <label class="form-label" for="teamName">Team name</label>
+                    <input class="form-control" name="name" id="teamName" field-error="teamName"
+                           value="@(Model.RenameId == null ? teamName : null)" maxlength="200" required />
+                </div>
+                <div class="col-md">
+                    <label class="form-label" for="description">Description (optional)</label>
+                    <input class="form-control" name="description" id="description" field-error="description"
+                           value="@(Model.ModelState["description"]?.AttemptedValue)" maxlength="500" />
+                </div>
+                <div class="col-md">
+                    <label class="form-label" for="firstOwner">First Owner</label>
+                    <input id="firstOwner" class="form-control" placeholder="Search by name or email" required
+                           field-error="firstOwner" value="@(firstOwner == null ? null : $"{firstOwner.Name} ({firstOwner.Email})")" data-required-message="Choose a first Owner."
+                           data-suggest="owner" data-selection="ownerId" data-source="@Url.Page("/Admin/Teams", "Owners")" autocomplete="off" />
+                    <input type="hidden" name="ownerId" value="@firstOwner?.Id" />
+                </div>
+                <div class="col-md-auto mt-md-3 pt-md-4"><button class="btn btn-primary" data-pending="Creating…">Create team</button></div>
+            </div>
+        </form>
+    </div>
+</div>
+<form-alert heading="Unable to update the team" />
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0 admin-table admin-teams">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col" style="width: 26%">Team</th>
+                    <th scope="col" style="width: 28%">Owners</th>
+                    <th scope="col" style="width: 10%">Members</th>
+                    <th scope="col" style="width: 11%">Credentials</th>
+                    <th scope="col" style="width: 25%"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var team in Model.Items)
+                {
+                    <tr>
+                        <th scope="row" class="fw-normal">
+                            <div class="fw-semibold text-break">@team.Name</div>
+                            <div class="small text-body-secondary text-break">@team.Description</div>
+                        </th>
+                        <td class="text-break">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                @if (team.Owners.Count > 0)
+                                {
+                                    <span>@string.Join(", ", team.Owners)</span>
+                                }
+                                @if (!team.HasActiveOwner)
+                                {
+                                    <span class="badge text-bg-warning">No active Owner</span>
+                                }
+                            </div>
+                        </td>
+                        <td>@team.MemberCount</td>
+                        <td>@team.CredentialCount</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <a class="btn btn-sm btn-outline-secondary" asp-page="/Members" asp-route-vaultId="@team.Id">Members</a>
+                                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#rename-@team.Id">Rename</button>
+                                <form method="post" asp-page-handler="Delete" asp-route-vaultId="@team.Id"
+                                      data-confirm-title="Delete @team.Name?" data-confirm-label="Delete team"
+                                      data-confirm="Its @team.MemberCount @(team.MemberCount == 1 ? "member loses" : "members lose") access to the team straight away. This cannot be undone."
+                                      data-confirm-hint="Only empty teams can be deleted. Credentials in Recently deleted count too.">
+                                    <button class="btn btn-sm btn-outline-danger" disabled="@(team.CredentialCount != 0)" data-pending="Deleting…"
+                                            aria-label="Delete @team.Name" title="Only empty teams can be deleted. This includes Recently deleted.">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-body-secondary py-4">No teams yet. Create a team and choose its first Owner.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+@foreach (var team in Model.Items)
+{
+    <div class="modal fade" id="rename-@team.Id" tabindex="-1" aria-labelledby="rename-title-@team.Id">
+        <div class="modal-dialog modal-dialog-centered" style="--bs-modal-width: 440px">
+            <form method="post" novalidate asp-page-handler="Rename" asp-route-vaultId="@team.Id" class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="rename-title-@team.Id">Rename team</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="name-@team.Id" class="form-label">Team name</label>
+                    <input class="form-control" name="name" id="name-@team.Id" field-error="@($"name-{team.Id}")"
+                           value="@(Model.RenameId == team.Id ? teamName : team.Name)" maxlength="200" required />
+                    <div class="form-text">Members and credentials stay as they are.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" data-pending="Saving…">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}

@@ -1,0 +1,196 @@
+@page
+@model CredentialVault.Pages.IndexModel
+@{
+    var title = Model.Current?.Name ?? "All items";
+    ViewData["Title"] = title;
+}
+<link rel="stylesheet" href="~/credentials.css" asp-append-version="true" />
+<div class="d-flex flex-wrap align-items-start gap-4">
+    <nav aria-label="Vaults" class="vault-nav">
+        <div class="list-group shadow-sm mb-4">
+            <a asp-page="/Index" aria-current="@(Model.Current == null ? "page" : null)"
+               class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(Model.Current == null ? "active" : "")">
+                <span class="d-flex align-items-center gap-2">
+                    <partial name="_Icon" model='"grid"' /> All items
+                </span>
+                <span class="badge rounded-pill text-bg-light border">@Model.Vaults.Sum(vault => vault.Count)</span>
+            </a>
+        </div>
+        @foreach (var group in Model.Vaults.GroupBy(vault => vault.Personal))
+        {
+            <h2 class="credential-heading px-1 mb-2">@(group.Key ? "Personal" : "Teams")</h2>
+            <div class="list-group shadow-sm mb-4">
+                @foreach (var vault in group)
+                {
+                    var active = Model.Current == vault;
+                    <a asp-page="/Index" asp-route-vaultId="@vault.Id" aria-current="@(active ? "page" : null)"
+                       class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 @(active ? "active" : "")">
+                        <span class="credential-name">
+                            <span class="d-flex align-items-center gap-2">
+                                <partial name="_Icon" model='vault.Personal ? "user" : "users"' />
+                                <span class="text-break">@vault.Name</span>
+                            </span>
+                            @if (!vault.Personal)
+                            {
+                                <span class="d-block small opacity-75 ps-4">@vault.Role</span>
+                            }
+                        </span>
+                        <span class="badge rounded-pill text-bg-light border">@vault.Count</span>
+                    </a>
+                }
+            </div>
+        }
+        <div class="list-group shadow-sm">
+            <a asp-page="/Credentials/Deleted" class="list-group-item list-group-item-action d-flex align-items-center gap-2">
+                <partial name="_Icon" model='"trash"' /> Recently deleted
+            </a>
+        </div>
+    </nav>
+    <section class="vault-content">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+            <div>
+                <h1 class="h3 mb-1 text-break">@title</h1>
+                <p class="text-body-secondary mb-0">
+                    @if (Model.Current == null)
+                    {
+                        <text>Everything you can access, across @Model.Vaults.Count @(Model.Vaults.Count == 1 ? "vault" : "vaults").</text>
+                    }
+                    else
+                    {
+                        @(Model.Current.Personal ? "Only you can access these credentials." : $"Your role is {Model.Current.Role}.")
+                    }
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @if (Model.Current?.Personal == false)
+                {
+                    <a class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" asp-page="/Members" asp-route-vaultId="@Model.VaultId">
+                        <partial name="_Icon" model='"users"' /> Members
+                    </a>
+                }
+                @if (Model.Current?.Editable != false)
+                {
+                    <a class="btn btn-primary d-inline-flex align-items-center gap-2" asp-page="/Credentials/Edit" asp-route-vaultId="@Model.VaultId">
+                        <partial name="_Icon" model='"plus"' /> New credential
+                    </a>
+                }
+            </div>
+        </div>
+        <form method="get" class="card shadow-sm border-0 mb-3">
+            <input type="hidden" asp-for="VaultId" />
+            <div class="card-body py-3">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md">
+                        <label class="visually-hidden" asp-for="Search">Search credentials</label>
+                        <div class="input-group">
+                            <button class="input-group-text bg-white" type="submit" aria-label="Search" title="Search">
+                                <partial name="_Icon" model='"search"' />
+                            </button>
+                            <input asp-for="Search" type="search" class="form-control" autocomplete="off"
+                                   data-suggest="credentials" data-source="@Url.Page("/Index", "Suggestions")"
+                                   placeholder="Search @(Model.Current == null ? "all vaults" : "this vault") by name, user, server or URL" />
+                        </div>
+                    </div>
+                    <div class="col-md-auto">
+                        <label class="visually-hidden" asp-for="Type">Type</label>
+                        <select class="form-select" asp-for="Type">
+                            <option value="">All types</option>
+                            @foreach (var type in CredentialInput.Types)
+                            {
+                                <option value="@type.Key">@(type.Value)s</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-auto">
+                        <label class="visually-hidden" asp-for="Environment">Environment</label>
+                        <select class="form-select" asp-for="Environment">
+                            <option value="">All environments</option>
+                            @foreach (var label in Model.Environments.Keys)
+                            {
+                                <option value="@label">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-auto">
+                        <a asp-page="/Index" asp-route-vaultId="@Model.VaultId" class="btn btn-outline-secondary">Clear</a>
+                    </div>
+                </div>
+            </div>
+        </form>
+        <div class="row g-3">
+            <div class="@(Model.Selected == null ? "col-12" : "col-lg-8 col-xxl-7")">
+                <div class="card shadow-sm border-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 credential-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col">Name</th>
+                                    <th scope="col" class="environment-column text-nowrap">Environment</th>
+                                    @if (Model.Current == null)
+                                    {
+                                        <th scope="col" class="vault-column">Vault</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr class="@(item.Id == Model.Selected?.Id ? "row-selected" : "")" data-credential>
+                                        <th scope="row" class="fw-normal">
+                                            <div class="d-flex align-items-start gap-3">
+                                                <partial name="/Pages/Credentials/_TypeBadge.cshtml" model="item.Type" />
+                                                <div class="credential-name d-flex flex-column align-items-start flex-grow-1">
+                                                    <a class="btn btn-link p-0 fw-semibold text-decoration-none text-start text-break"
+                                                       href="@Model.Link(Model.Number, item.Id)">@item.Name</a>
+                                                    @if (item.Subtitle != null)
+                                                    {
+                                                        <span class="small text-body-secondary text-truncate mw-100 mt-1" title="@item.Subtitle">@item.Subtitle</span>
+                                                    }
+                                                    @if (Model.Expiry(item.ExpiresDate) is string expiry)
+                                                    {
+                                                        <span class="badge text-bg-warning mt-1">@expiry</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </th>
+                                        <td><span class="badge text-bg-@Model.Environments[item.Environment] text-truncate mw-100" title="@item.Environment">@item.Environment</span></td>
+                                        @if (Model.Current == null)
+                                        {
+                                            <td><span class="badge rounded-pill text-bg-light border fw-normal text-truncate mw-100" title="@item.Vault">@item.Vault</span></td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (Model.Items.Count == 0)
+                    {
+                        <div class="text-center text-body-secondary p-4">
+                            @(Model.Search != null || Model.Environment != null || Model.Type != null
+                                ? "No credentials match these filters."
+                                : "No credentials yet.")
+                        </div>
+                    }
+                    <div class="card-footer bg-white small text-body-secondary d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+                        <span>Showing @Model.Showing of @Model.Total. Secrets are only shown in the details panel.</span>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Pages">
+                            <a class="btn btn-outline-secondary @(Model.Number == 1 ? "disabled" : "")"
+                               aria-disabled="@(Model.Number == 1 ? "true" : null)" href="@(Model.Number > 1 ? Model.Link(Model.Number - 1) : null)">Previous</a>
+                            <a class="btn btn-outline-secondary @(Model.HasMore ? "" : "disabled")"
+                               aria-disabled="@(Model.HasMore ? null : "true")" href="@(Model.HasMore ? Model.Link(Model.Number + 1) : null)">Next</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            @if (Model.Selected != null)
+            {
+                <div class="col-lg-4 col-xxl-5">
+                    <partial name="/Pages/Credentials/_Details.cshtml" model="Model" />
+                </div>
+            }
+        </div>
+    </section>
+</div>
+@section Scripts {
+    <script src="~/credentials.js" asp-append-version="true"></script>
+}

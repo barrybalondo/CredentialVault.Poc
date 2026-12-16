@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] – Credential Vault</title>
+    <link rel="stylesheet" href="~/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/site.css" asp-append-version="true" />
+</head>
+<body>
+    @RenderBody()
+    @if (TempData["Success"] is string success)
+    {
+        <div class="toast-container position-fixed bottom-0 end-0 p-3">
+            <div class="toast text-bg-dark border-0" role="status">
+                <div class="d-flex">
+                    <div class="toast-body d-flex align-items-center gap-2">
+                        <span class="text-success-emphasis bg-success-subtle rounded-circle d-inline-flex p-1"><partial name="_Icon" model='"check"' /></span>
+                        @success
+                    </div>
+                    <button type="button" class="btn-close btn-close-white me-3 m-auto" data-bs-dismiss="toast" aria-label="Dismiss"></button>
+                </div>
+            </div>
+        </div>
+    }
+    <template id="pending-help">
+        <div class="alert alert-warning small d-flex gap-2 mt-2 mb-0" role="alert">
+            <partial name="_Icon" model='"alert"' />
+            <div>
+                No response yet. Check whether the action completed before trying again.
+                <button type="button" class="btn btn-link btn-sm p-0 alert-link">Restore controls</button>
+            </div>
+        </div>
+    </template>
+    <script src="~/bootstrap.bundle.min.js"></script>
+    <script src="~/forms.js" defer asp-append-version="true"></script>
+    <script src="~/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

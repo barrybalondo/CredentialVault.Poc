@@ -1,0 +1,14 @@
+<div class="text-center">
+    <div class="status-icon bg-warning-subtle text-warning-emphasis"><partial name="_Icon" model='"clock"' /></div>
+    <h1 class="h5 mb-2">This link has expired</h1>
+    @if (Model is CredentialVault.Pages.Auth.ConfirmModel)
+    {
+        <p class="text-body-secondary mb-4">Email confirmation links work once and only for a limited time.</p>
+        <a class="btn btn-primary" asp-page="/Account">Request another link in Account settings</a>
+    }
+    else
+    {
+        <p class="text-body-secondary mb-4">Invitation and password reset links work once. Use Forgot password to request a new link.</p>
+        <a class="btn btn-primary" asp-page="/Auth/ForgotPassword">Forgot password?</a>
+    }
+</div>

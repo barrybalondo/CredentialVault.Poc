@@ -1,0 +1,162 @@
+@page
+@using CredentialVault.Pages.Admin
+@model CredentialVault.Pages.AccountModel
+@{
+    ViewData["Title"] = "Account settings";
+    var initials = AdminTabs.Initials(Model.Profile.DisplayName);
+    var displayName = Model.ModelState["displayName"]?.AttemptedValue ?? TempData["DisplayName"] as string ?? Model.Profile.DisplayName;
+    var newEmail = Model.ModelState["newEmail"]?.AttemptedValue ?? TempData["NewEmail"] as string;
+}
+<link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+<div class="people-content">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+        <span class="admin-avatar admin-avatar-lg bg-primary-subtle text-primary-emphasis" aria-hidden="true">@initials</span>
+        <div class="admin-profile">
+            <h1 class="h3 mb-1">Account settings</h1>
+            <div class="text-body-secondary">@Model.Profile.Email · @(Model.IsAdmin ? "Admin" : "User")</div>
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-lg-6">
+            <section class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Profile</h2>
+                    <form class="mb-4" method="post" novalidate asp-page-handler="Name">
+                        <form-alert heading="Unable to save your name" message="@(TempData["NameError"] as string)" />
+                        <label class="form-label" for="displayName">Display name</label>
+                        <div class="input-group">
+                            <input class="form-control" id="displayName" name="displayName" field-error="displayName" value="@displayName" maxlength="200" required />
+                            <button class="btn btn-outline-primary" data-pending="Saving…">Save</button>
+                        </div>
+                    </form>
+                    <h2 class="h6 mb-2">Email</h2>
+                    <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+                        <span class="text-break">@Model.Profile.Email</span>
+                        <span class="badge bg-success-subtle text-success-emphasis">Confirmed</span>
+                    </div>
+                    <form-alert heading="Unable to cancel your email change" message="@(TempData["CancelError"] as string)" />
+                    @if (Model.Profile.PendingEmail != null)
+                    {
+                        <form method="post" asp-page-handler="Cancel" class="mb-3">
+                            <form-alert tone="info" message="@($"Waiting for confirmation at {Model.Profile.PendingEmail}.")" />
+                            <button class="btn btn-link p-0" data-pending="Canceling…">Cancel change</button>
+                        </form>
+                    }
+                    <form method="post" novalidate asp-page-handler="Email">
+                        <form-alert heading="Unable to send the confirmation link" message="@(TempData["EmailError"] as string)" />
+                        <div class="mb-2">
+                            <label class="form-label" for="newEmail">New email</label>
+                            <input class="form-control" id="newEmail" name="newEmail" value="@newEmail" field-error="newEmail" type="email" maxlength="256" required />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="emailPassword">Current password</label>
+                            <input class="form-control" id="emailPassword" name="currentPassword" field-error="emailPassword" type="password" autocomplete="current-password" required />
+                        </div>
+                        <button class="btn btn-outline-primary" data-pending="Sending link…">Send confirmation link</button>
+                        <div class="form-text">Your email changes once you click the link we send to the new address.</div>
+                    </form>
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="card shadow-sm border-0 h-100" id="password">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Password</h2>
+                    <form method="post" novalidate asp-page-handler="Password">
+                        <form-alert heading="Unable to change your password" />
+                        <div class="mb-3">
+                            <label class="form-label" for="currentPassword">Current password</label>
+                            <input class="form-control" id="currentPassword" name="currentPassword" field-error="currentPassword" type="password" autocomplete="current-password" required />
+                        </div>
+                        <partial name="/Pages/Auth/_NewPassword.cshtml" />
+                        <button class="btn btn-primary" data-pending="Changing password…">Change password</button>
+                        <div class="form-text">Changing it signs you out on your other devices.</div>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <section class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Sign-in and security</h2>
+                    <dl class="admin-meta">
+                        <dt>Two-factor</dt>
+                        <dd class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="text-break">Email code to @Model.Profile.Email</span>
+                            <span class="badge bg-success-subtle text-success-emphasis">Required</span>
+                        </dd>
+                        <dt>This device</dt>
+                        <dd>
+                            @if (Model.Remembered)
+                            {
+                                <form method="post" asp-page-handler="Forget" class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <span>Remembered · skips the code</span>
+                                    <button class="btn btn-sm btn-outline-secondary" data-pending="Forgetting device…">Forget this device</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span>A code is required at sign-in</span>
+                            }
+                        </dd>
+                        <dt>Last sign-in</dt>
+                        <dd class="text-break">
+                            @if (Model.Profile.LastSignIn is DateTime last)
+                            {
+                                <time datetime="@last.ToString("O")">@last.ToString("MMM d, yyyy HH:mm") UTC</time>
+                                @if (Model.LastSession != null)
+                                {
+                                    <span> · @Model.LastSession.UserAgent · @Model.LastSession.IpAddress</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>Never</span>
+                            }
+                        </dd>
+                    </dl>
+                    <form method="post" asp-page-handler="Revoke"
+                          data-confirm-title="Sign out everywhere?" data-confirm-label="Sign out everywhere"
+                          data-confirm="This ends all sessions and clears remembered devices. You'll need an email code to sign in again.">
+                        <form-alert heading="Unable to sign out everywhere" message="@(TempData["RevokeError"] as string)" />
+                        <button class="btn btn-outline-danger" data-pending="Signing out…">Sign out everywhere</button>
+                        <div class="form-text">Ends every session and makes devices ask for a code again.</div>
+                    </form>
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-7">
+            <section class="card shadow-sm border-0 h-100">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">My recent activity</h2>
+                    <ul class="list-unstyled small mb-3 admin-activity">
+                        @foreach (var auditEvent in Model.Activity)
+                        {
+                            <li class="d-flex flex-column flex-sm-row gap-1 gap-sm-3 py-2">
+                                <time class="text-body-secondary" data-time="activity" datetime="@auditEvent.EventDate.ToString("o")">@auditEvent.EventDate.ToString("MMM d, HH:mm") UTC</time>
+                                <span class="text-break @(!auditEvent.Succeeded ? "text-danger-emphasis" : "")">
+                                    @auditEvent.EventType
+                                    @if (auditEvent.FailureReason != null)
+                                    {
+                                        <span> · @auditEvent.FailureReason</span>
+                                    }
+                                    @if (auditEvent.TargetType == "Credential")
+                                    {
+                                        <span> · @auditEvent.TargetName</span>
+                                    }
+                                    @if (auditEvent.Category == "SignIn")
+                                    {
+                                        <span> · @auditEvent.UserAgent · @auditEvent.IpAddress</span>
+                                    }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="alert alert-light border small mb-0 py-2">Don't recognize something? Change your password, then tell an admin.</div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>

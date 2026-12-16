@@ -1,0 +1,30 @@
+# Local builds, IDE files and deployment output
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+artifacts/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Machine-specific settings, keys and logs
+appsettings.*.json
+*.pubxml
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+*.cer
+masterkey*.json
+key-*.xml
+password*.txt
+[Kk]eys/
+[Bb]ackup/
+[Ll]ogs/
+*.log

@@ -1,0 +1,292 @@
+@page
+@using CredentialVault.Pages.Admin
+@model CredentialVault.Pages.Admin.UserModel
+@{
+    ViewData["Title"] = "Manage user";
+    var profile = Model.Profile;
+    var person = profile.Account;
+    var displayName = Model.ModelState["displayName"]?.AttemptedValue ?? person.DisplayName;
+    var emailLocked = Model.Self || !person.EmailConfirmed || person.IsDisabled;
+    var email = emailLocked ? person.Email : Model.ModelState["email"]?.AttemptedValue ?? person.Email;
+    var role = Model.Self ? profile.Role : Model.ModelState["role"]?.AttemptedValue ?? profile.Role;
+}
+<link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+<nav aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-3">
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Admin</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Admin/Index">Users</a></li>
+        <li class="breadcrumb-item active text-break" aria-current="page">@person.DisplayName</li>
+    </ol>
+</nav>
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+    <span aria-hidden="true" class="admin-avatar admin-avatar-lg bg-primary-subtle text-primary-emphasis">@AdminTabs.Initials(person.DisplayName)</span>
+    <div class="admin-profile">
+        <h1 class="h3 mb-1 text-break">@person.DisplayName</h1>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="text-body-secondary text-break">@person.Email</span>
+            <span class="badge @AdminTabs.Badge(profile.Status)">@profile.Status</span>
+            <span class="badge rounded-pill text-bg-light border fw-normal">@profile.Role</span>
+        </div>
+    </div>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-lg-4">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Profile</h2>
+                <form method="post" novalidate asp-page-handler="Save" asp-route-id="@person.Id">
+                    @if (Model.SavingProfile)
+                    {
+                        <form-alert heading="Unable to save the profile" />
+                    }
+                    <div class="mb-3">
+                        <label class="form-label" for="displayName">Display name</label>
+                        <input class="form-control" name="displayName" id="displayName" field-error="displayName" value="@displayName" maxlength="200" required />
+                    </div>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-baseline">
+                            <label class="form-label" for="email">Email</label>
+                            @if (person.EmailConfirmed && email == person.Email)
+                            {
+                                <span class="badge bg-success-subtle text-success-emphasis">Confirmed</span>
+                            }
+                        </div>
+                        <input class="form-control" name="email" id="email" type="email" value="@email" maxlength="256"
+                               field-error="email" required="@(!emailLocked)" readonly="@emailLocked" />
+                        @if (person.PendingEmail != null)
+                        {
+                            <div class="form-text text-break">Waiting for confirmation from @person.PendingEmail.</div>
+                        }
+                        else if (Model.Self)
+                        {
+                            <div class="form-text">Change your email in <a asp-page="/Account">Account settings</a>.</div>
+                        }
+                        else
+                        {
+                            <div class="form-text">Used to sign in and for sign-in codes. Changing it sends a confirmation link to the new address.</div>
+                        }
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="role">Role</label>
+                        <select class="form-select" name="role" id="role">
+                            <option selected="@(role == "User")" disabled="@Model.Self">User</option>
+                            <option selected="@(role == "Admin")">Admin</option>
+                        </select>
+                        <div class="form-text">Admins manage people and teams. Access to team secrets requires membership.</div>
+                    </div>
+                    <button class="btn btn-primary" data-pending="Saving…">Save changes</button>
+                </form>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-4">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Sign-in and security</h2>
+                <dl class="admin-meta mb-0">
+                    <dt>Sign-in method</dt>
+                    <dd class="text-break">@Model.Methods</dd>
+                    <dt>Two-factor</dt>
+                    <dd class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="text-break">Email code to @person.Email</span>
+                        <span class="badge bg-success-subtle text-success-emphasis">Required</span>
+                    </dd>
+                    <dt>Password</dt>
+                    <dd>
+                        @if (person.PasswordChanged is DateTime changed)
+                        {
+                            <span>Last changed <time datetime="@changed.ToString("yyyy-MM-dd")" title="@changed.ToString("MMM d, yyyy HH:mm") UTC">@changed.ToString("MMM d, yyyy")</time></span>
+                        }
+                        else
+                        {
+                            <span>Not set</span>
+                        }
+                    </dd>
+                    <dt>Lockout</dt>
+                    <dd>
+                        @if (Model.Unlocking)
+                        {
+                            <form-alert heading="Unable to unlock the account" />
+                        }
+                        @if (profile.Status == "Locked out" && person.LockoutEnd is DateTimeOffset until)
+                        {
+                            <form class="d-flex flex-wrap align-items-center justify-content-between gap-2" method="post" asp-page-handler="Unlock" asp-route-id="@person.Id">
+                                <span class="text-danger-emphasis">Locked until <time datetime="@until.UtcDateTime.ToString("O")">@until</time></span>
+                                <button class="btn btn-sm btn-outline-primary" data-pending="Unlocking…">Unlock</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span>Not locked</span>
+                        }
+                    </dd>
+                    <dt>Last sign-in</dt>
+                    <dd class="mb-0">
+                        @if (person.LastSignIn is DateTime last)
+                        {
+                            <time datetime="@last.ToString("O")">@last.ToString("MMM d, yyyy HH:mm") UTC</time>
+                        }
+                        else
+                        {
+                            <span>Never</span>
+                        }
+                    </dd>
+                </dl>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-4">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Account actions</h2>
+                @if (!Model.SavingProfile && !Model.Unlocking)
+                {
+                    <form-alert heading="Unable to update the account" />
+                }
+                <form method="post" class="list-group admin-actions">
+                    @if (!person.IsDisabled)
+                    {
+                        if (person.EmailConfirmed)
+                        {
+                            <button asp-page-handler="Reset" asp-route-id="@person.Id" data-pending="Sending reset link…"
+                                    class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3">
+                                <partial name="_Icon" model='"key"' />
+                                <span>
+                                    <span class="d-block fw-semibold">Send password reset link</span>
+                                    <span class="d-block small text-body-secondary">Emails a one-time link. You never see or choose their password.</span>
+                                </span>
+                            </button>
+                        }
+                        else
+                        {
+                            <button asp-page-handler="Resend" asp-route-id="@person.Id" data-pending="Sending invitation…"
+                                    class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3">
+                                <partial name="_Icon" model='"mail"' />
+                                <span>
+                                    <span class="d-block fw-semibold">Resend invite</span>
+                                    <span class="d-block small text-body-secondary">Send a new invitation to set a password.</span>
+                                </span>
+                            </button>
+                        }
+                        <button asp-page-handler="Revoke" asp-route-id="@person.Id" data-pending="Signing out everywhere…"
+                                class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3"
+                                data-confirm-title="Sign @person.DisplayName out everywhere?" data-confirm-label="Sign out everywhere"
+                                data-confirm="All sessions end. They can sign in again using an email code.">
+                            <partial name="_Icon" model='"logout"' />
+                            <span>
+                                <span class="d-block fw-semibold">Sign out everywhere</span>
+                                <span class="d-block small text-body-secondary">Ends every session and makes remembered devices ask for a code again.</span>
+                            </span>
+                        </button>
+                        <button asp-page-handler="Disable" asp-route-id="@person.Id" disabled="@Model.Self" data-pending="Disabling account…"
+                                class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3"
+                                data-confirm-title="Disable @person.DisplayName?" data-confirm-label="Disable account"
+                                data-confirm="They lose access immediately. You can enable them later.">
+                            <partial name="_Icon" model='"ban"' />
+                            <span>
+                                <span class="d-block fw-semibold text-danger">Disable account</span>
+                                <span class="d-block small text-body-secondary">Blocks sign-in right away and ends their sessions.</span>
+                            </span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button asp-page-handler="Enable" asp-route-id="@person.Id" data-pending="Enabling account…"
+                                class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3">
+                            <partial name="_Icon" model='"check"' />
+                            <span>
+                                <span class="d-block fw-semibold">Enable account</span>
+                                <span class="d-block small text-body-secondary">Restore access with the existing memberships.</span>
+                            </span>
+                        </button>
+                    }
+                    <button asp-page-handler="Delete" asp-route-id="@person.Id" disabled="@(!person.IsDisabled || Model.Self)" data-pending="Deleting account…"
+                            class="list-group-item list-group-item-action d-flex align-items-start gap-3 py-3"
+                            data-confirm-title="Delete @person.DisplayName?" data-confirm-label="Delete user"
+                            data-confirm="@person.DisplayName loses all memberships immediately and can't sign in. Their personal vault (@profile.PersonalCount @(profile.PersonalCount == 1 ? "item" : "items")) is deleted for good after 30 days. Audit entries are kept."
+                            data-confirm-hint="This cannot be undone. Keep the account disabled if the user might return.">
+                        <partial name="_Icon" model='"trash"' />
+                        <span>
+                            <span class="d-block fw-semibold text-danger">Delete user</span>
+                            <span class="d-block small text-body-secondary">@(person.IsDisabled ? "" : "Disable first.") Removes them from every team. Their personal vault is deleted after 30 days. Audit entries are kept.</span>
+                        </span>
+                    </button>
+                </form>
+                <p class="small text-body-secondary mt-3 mb-0">Every action here is recorded in the audit log.</p>
+            </div>
+        </section>
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body flex-grow-0 pb-2"><h2 class="h5 mb-0">Teams</h2></div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0 admin-table admin-subtable">
+                    <thead class="table-light">
+                        <tr>
+                            <th scope="col" style="width: 44%">Team</th>
+                            <th scope="col" style="width: 22%">Role</th>
+                            <th scope="col" style="width: 34%">Added</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var team in profile.Teams)
+                        {
+                            <tr>
+                                <th scope="row" class="fw-normal">@team.Name</th>
+                                <td class="text-nowrap">@team.Role</td>
+                                <td class="small">
+                                    <time datetime="@team.Added.ToString("yyyy-MM-dd")" title="@team.Added.ToString("MMM d, yyyy HH:mm") UTC">@team.Added.ToString("MMM d, yyyy")</time>
+                                    @if (team.AddedBy != null)
+                                    {
+                                        <span>by @team.AddedBy</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (profile.Teams.Count == 0)
+                        {
+                            <tr><td colspan="3">No team memberships.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer mt-auto bg-white small text-body-secondary py-3">
+                Team Owners change roles on the team's Members page. Only the user can see the @profile.PersonalCount @(profile.PersonalCount == 1 ? "item" : "items") in their personal vault.
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-7">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-baseline mb-3">
+                    <h2 class="h5 mb-0">Recent activity</h2>
+                    <a class="small" asp-page="/Audit" asp-route-actorId="@person.Id">View all in audit log</a>
+                </div>
+                <ul class="list-unstyled small mb-3 admin-activity">
+                    @foreach (var auditEvent in profile.Activity)
+                    {
+                        <li class="d-flex flex-column flex-sm-row gap-1 gap-sm-3 py-2">
+                            <time class="text-body-secondary" data-time="activity" datetime="@auditEvent.EventDate.ToString("O")">@auditEvent.EventDate.ToString("MMM d, HH:mm")</time>
+                            <span class="@(!auditEvent.Succeeded ? "text-danger-emphasis" : "") text-break">
+                                @auditEvent.EventType
+                                @if (auditEvent.TargetName != null)
+                                {
+                                    <span> · @auditEvent.TargetName</span>
+                                }
+                                @if (!auditEvent.Succeeded)
+                                {
+                                    <span>(Failed)</span>
+                                }
+                            </span>
+                        </li>
+                    }
+                </ul>
+                <div class="alert alert-light border small mb-0 py-2 text-break">
+                    @person.DisplayName revealed or copied <strong>@profile.DistinctSecrets team @(profile.DistinctSecrets == 1 ? "secret" : "secrets")</strong> in the last 90 days. If they leave, rotate those secrets.
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

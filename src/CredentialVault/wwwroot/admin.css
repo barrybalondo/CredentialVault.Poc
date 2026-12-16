@@ -1,0 +1,168 @@
+.vault-container:has(> .people-content) {
+    max-width: 1120px;
+}
+
+.admin-table, .permissions {
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: clip;
+}
+
+.admin-table {
+    min-width: 760px;
+}
+
+.admin-table th, .admin-table td {
+    padding: .7rem 1rem;
+}
+
+.admin-table tbody tr:last-child > *,
+.permissions tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+/* Let long team badges truncate within the column sized by the header. */
+.admin-users td:nth-child(2) {
+    max-width: 0;
+}
+
+.admin-table.member-table {
+    min-width: 640px;
+}
+
+.admin-table.owner-table {
+    min-width: 0;
+}
+
+.member-role {
+    grid-template-columns: 6.5rem max-content;
+}
+
+.member-role .alert {
+    grid-column: 1 / -1;
+    contain: inline-size;
+    overflow-wrap: anywhere;
+}
+
+.permissions th:first-child {
+    width: 46%;
+}
+
+.permissions th:not(:first-child) {
+    width: 18%;
+    padding-inline: .125rem;
+}
+
+.permissions tbody th {
+    overflow-wrap: anywhere;
+}
+
+.admin-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    font-weight: 600;
+    font-size: .8rem;
+}
+
+.admin-avatar-lg {
+    width: 56px;
+    height: 56px;
+    font-size: 1.1rem;
+}
+
+.admin-profile {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.admin-meta dt {
+    font-size: .75rem;
+    font-weight: 400;
+    text-transform: uppercase;
+    color: #5c636a;
+    letter-spacing: .04em;
+    margin-bottom: .2rem;
+}
+
+.admin-meta dd {
+    margin-bottom: .9rem;
+}
+
+.admin-activity li + li {
+    border-top: var(--bs-border-width) solid var(--bs-border-color);
+}
+
+.admin-activity time {
+    width: 128px;
+    flex-shrink: 0;
+}
+
+.people-content .admin-activity time {
+    width: 120px;
+}
+
+.admin-actions .ico {
+    margin-top: .25rem;
+}
+
+.admin-subtable {
+    min-width: 0;
+}
+
+.admin-subtable th, .admin-subtable td {
+    padding: .6rem 1rem;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1090px) {
+    .admin-table.member-table th, .admin-table.member-table td {
+        padding-inline: .625rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admin-subtable th, .admin-subtable td {
+        padding-inline: .5rem;
+    }
+
+    .admin-activity time, .people-content .admin-activity time {
+        width: auto;
+    }
+
+    .admin-tabs {
+        --bs-nav-link-padding-x: .45rem;
+    }
+
+    .admin-tabs .badge {
+        display: none;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .owner-table tr {
+        display: grid;
+    }
+
+    .owner-table thead th:last-child {
+        display: none;
+    }
+
+    .owner-table tbody th {
+        padding-bottom: .5rem;
+        border-bottom: 0;
+    }
+
+    .owner-table tbody td {
+        padding-top: 0;
+    }
+
+    .owner-table .member-role {
+        /* Align with the name after the avatar and gap. */
+        margin-inline-start: calc(36px + 1rem);
+    }
+}

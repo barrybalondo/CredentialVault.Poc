@@ -1,0 +1,214 @@
+@page
+@model CredentialVault.Pages.AuditModel
+@using CredentialVault.Pages
+@{
+    ViewData["Title"] = "Audit log";
+    var lastPage = Model.Number * AuditModel.PageSize >= Model.Total;
+    string TargetLabel(AuditEvent entry) => entry.TargetType == "User" ? "User account" : entry.TargetType ?? "";
+}
+@if (Model.CredentialId != null)
+{
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a asp-page="/Index">Credentials</a></li>
+        <li class="breadcrumb-item"><a asp-page="/Index" asp-route-id="@Model.CredentialId">@Model.ItemName</a></li>
+        <li class="breadcrumb-item active">History</li>
+    </ol>
+}
+<div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+    <div>
+        <h1 class="h3 mb-1">@(Model.ItemName == null ? "Audit log" : $"History · {Model.ItemName}")</h1>
+        <p class="text-body-secondary mb-0">@(Model.Limited ? "History for this credential only." :
+            Model.IsAdmin ? "Every sign-in, secret access, change and admin action. You see all teams because you're an admin. Team owners see only their own teams." : "Activity in the teams you own.")</p>
+    </div>
+    @if (Model.IsAdmin)
+    {
+        <form method="post" action="@Model.Link(handler: "Export")" asp-antiforgery="true">
+            <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-2">
+                <partial name="_Icon" model='"download"' /> Export CSV
+            </button>
+        </form>
+    }
+</div>
+@if (Model.ActorId != null || Model.TargetId != null)
+{
+    <p class="small">Filtered by @(Model.ActorId.HasValue ? "person" : "target") · <a asp-page="/Audit" asp-route-credentialId="@Model.CredentialId">Clear filter</a></p>
+}
+@if (!Model.Limited)
+{
+    <nav class="nav nav-pills mb-3 gap-1" aria-label="Event category">
+        @foreach (var (value, label) in AuditModel.Categories)
+        {
+            var current = (Model.Category ?? "") == value;
+            <a class="nav-link py-1 @(current ? "active" : "")" aria-current="@(current ? "page" : null)"
+               href="@Model.Link(category: value)">@label</a>
+        }
+    </nav>
+}
+<form method="get" class="card shadow-sm border-0 mb-3" id="audit-filters">
+    <input type="hidden" asp-for="ActorId" />
+    <input type="hidden" asp-for="TargetId" />
+    <input type="hidden" asp-for="CredentialId" />
+    <input type="hidden" asp-for="Category" />
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md">
+                <label class="visually-hidden" asp-for="Search">Search the audit log</label>
+                <div class="input-group">
+                    <input type="search" class="form-control" asp-for="Search" placeholder="Search by person, credential, team or IP address" />
+                    <button class="btn btn-outline-secondary" aria-label="Apply filters" title="Apply filters">
+                        <partial name="_Icon" model='"search"' />
+                    </button>
+                </div>
+            </div>
+            <div class="col-md-auto">
+                <label class="visually-hidden" asp-for="Days">Time range</label>
+                <select class="form-select" asp-for="Days">
+                    <option value="1">Last 24 hours</option>
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                </select>
+            </div>
+            <div class="col-md-auto">
+                <label class="visually-hidden" asp-for="Success">Result</label>
+                <select class="form-select" asp-for="Success">
+                    <option value="">All results</option>
+                    <option value="true">Succeeded</option>
+                    <option value="false">Failed</option>
+                </select>
+            </div>
+            <div class="col-md-auto">
+                <a class="btn btn-outline-secondary" asp-page="/Audit" asp-route-credentialId="@Model.CredentialId">Clear</a>
+            </div>
+        </div>
+    </div>
+</form>
+<div class="row g-3">
+    <div class="@(Model.Selected == null ? "col-12" : "col-lg-8")">
+        <section class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover audit-table mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th scope="col" style="width:17%">When</th>
+                            <th scope="col" style="width:22%">Who</th>
+                            <th scope="col" style="width:33%">What</th>
+                            <th scope="col" style="width:28%">On</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var auditEvent in Model.Rows)
+                    {
+                        <tr class="@(Model.Selected?.Id == auditEvent.Id ? "selected" : "")">
+                            <td>
+                                <time class="small d-block" datetime="@auditEvent.EventDate.ToString("O")" data-time="split">@auditEvent.EventDate.ToString("u")</time>
+                            </td>
+                            <td>
+                                <div class="text-truncate" title="@auditEvent.ActorName">@auditEvent.ActorName</div>
+                                <div class="small text-body-secondary text-truncate" title="@auditEvent.ActorEmail">@auditEvent.ActorEmail</div>
+                            </td>
+                            <th scope="row" class="fw-normal">
+                                <div class="d-flex gap-2 align-items-center">
+                                    <partial name="_AuditSymbol" model="auditEvent.Category" />
+                                    <a class="text-break text-decoration-none" href="@Model.Link(Model.Number, auditEvent.Id)">@auditEvent.EventType</a>
+                                    @if (!auditEvent.Succeeded)
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger-emphasis">Failed</span>
+                                    }
+                                </div>
+                            </th>
+                            <td>
+                                <div class="text-truncate" title="@auditEvent.TargetName">@(auditEvent.TargetName ?? "—")</div>
+                                <div class="small text-body-secondary text-truncate">@TargetLabel(auditEvent)</div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @if (Model.Total == 0)
+            {
+                <div class="text-center p-4 text-secondary">No events match your filters.</div>
+            }
+            <footer class="card-footer bg-white small text-body-secondary d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                <span>Showing @Math.Min(Model.Number * AuditModel.PageSize, Model.Total) of @Model.Total events. Entries are kept for 1 year and can't be edited or deleted.</span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Pages">
+                    <a class="btn btn-outline-secondary @(Model.Number == 1 ? "disabled" : "")"
+                       aria-disabled="@(Model.Number == 1 ? "true" : null)" href="@Model.Link(Model.Number - 1)">Previous</a>
+                    <a class="btn btn-outline-secondary @(lastPage ? "disabled" : "")"
+                       aria-disabled="@(lastPage ? "true" : null)" href="@Model.Link(Model.Number + 1)">Next</a>
+                </div>
+            </footer>
+        </section>
+    </div>
+    @if (Model.Selected is { } selected)
+    {
+        <aside class="col-lg-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <partial name="_AuditSymbol" model="selected.Category" />
+                        <h2 class="h5 mb-0 text-break me-auto">@selected.EventType</h2>
+                        <a class="btn-close" href="@Model.Link(Model.Number)" aria-label="Close details"></a>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        <span class="badge rounded-pill text-bg-light border fw-normal">@AuditModel.CategoryName(selected.Category)</span>
+                        @if (!selected.Succeeded)
+                        {
+                            <span class="badge bg-danger-subtle text-danger-emphasis">Failed</span>
+                        }
+                    </div>
+                </div>
+                <div class="card-body">
+                    <dl class="audit-meta mb-0">
+                        <dt>When</dt>
+                        <dd>
+                            <time data-time="activity" datetime="@selected.EventDate.ToString("O")">@selected.EventDate</time><br />
+                            <span class="small text-body-secondary font-monospace">@selected.EventDate.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")</span>
+                        </dd>
+                        <dt>Who</dt>
+                        <dd>
+                            @selected.ActorName<br />
+                            <span class="small text-body-secondary">@selected.ActorEmail · @selected.ActorRole at the time</span>
+                        </dd>
+                        <dt>On</dt>
+                        <dd>
+                            @(selected.TargetName ?? "—")<br />
+                            <span class="small text-body-secondary">@TargetLabel(selected)</span>
+                        </dd>
+                        <dt>Details</dt>
+                        <dd>
+                            @(selected.FailureReason ?? (selected.Succeeded ? "Succeeded" : "Failed"))
+                            @if (Model.ChangedFields != null)
+                            {
+                                <div>Changed fields — @Model.ChangedFields</div>
+                            }
+                        </dd>
+                        <dt>From</dt>
+                        <dd>
+                            <span class="font-monospace">@selected.IpAddress</span><br />
+                            <span class="small text-body-secondary">@selected.UserAgent</span>
+                        </dd>
+                        <dt>Event ID</dt>
+                        <dd class="mb-0 small font-monospace">@selected.Id</dd>
+                    </dl>
+                </div>
+                @if (!Model.Limited && (selected.ActorUserId != null || selected.TargetId != null))
+                {
+                    <div class="card-footer bg-white d-grid gap-2 py-3">
+                        @if (selected.ActorUserId != null)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm text-break" asp-page="/Audit"
+                               asp-route-actorId="@selected.ActorUserId" asp-route-days="@Model.Days">All events by @selected.ActorName</a>
+                        }
+                        @if (selected.TargetId != null)
+                        {
+                            <a class="btn btn-outline-secondary btn-sm text-break" asp-page="/Audit"
+                               asp-route-targetId="@selected.TargetId" asp-route-days="@Model.Days">All events on @(selected.TargetName ?? "this target")</a>
+                        }
+                    </div>
+                }
+            </div>
+        </aside>
+    }
+</div>

@@ -1,0 +1,21 @@
+@page
+@model CredentialVault.Pages.Auth.ConfirmModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["BackToSignIn"] = true;
+    ViewData["Title"] = "Confirm your email";
+}
+@if (Model.Email == null)
+{
+    <partial name="_Expired" />
+}
+else
+{
+    <h1 class="h4">Confirm your new email</h1>
+    <p>You'll sign in and receive verification codes at <strong>@Model.Email</strong>.</p>
+    <form method="post" asp-page="Confirm">
+        <form-alert heading="Unable to confirm your email" />
+        <input type="hidden" name="token" value="@Model.Token" />
+        <button class="btn btn-primary w-100" data-pending="Confirming email…">Confirm email address</button>
+    </form>
+}

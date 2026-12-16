@@ -1,0 +1,121 @@
+@page
+@model CredentialVault.Pages.Admin.CertificatesModel
+@{
+    ViewData["Title"] = "Certificates";
+    var certificate = Model.Certificate;
+    var status = certificate.Status(Model.Now);
+    var badge = status switch
+    {
+        "Active" => "bg-success-subtle text-success-emphasis",
+        "Expiring soon" => "bg-warning-subtle text-warning-emphasis",
+        _ => "bg-danger-subtle text-danger-emphasis"
+    };
+    var days = certificate.DaysRemaining(Model.Now);
+    var remaining = days switch
+    {
+        0 => "Expired",
+        1 when certificate.Expires - Model.Now < TimeSpan.FromDays(1) => "Less than a day remaining",
+        1 => "1 day remaining",
+        _ => $"{days} days remaining"
+    };
+    const string dateFormat = "MMM d, yyyy HH:mm 'UTC'";
+}
+<partial name="_Tabs" model="Model.Tabs" />
+@if (status is "Expiring soon" or "Expired")
+{
+    <div class="alert @(days == 0 ? "alert-danger" : "alert-warning") d-flex gap-2" role="alert">
+        <partial name="_Icon" model='"alert"' />
+        @if (days == 0)
+        {
+            <span>The certificate has expired. Ask your server administrator to renew it now. Existing credentials are still accessible.</span>
+        }
+        else
+        {
+            <span>Ask your server administrator to renew the certificate before it expires.</span>
+        }
+    </div>
+}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+                    <partial name="_Icon" model='"shield"' />
+                    <h2 class="h5 mb-0">Health and renewal</h2>
+                    <span class="badge @badge">@status</span>
+                </div>
+                <dl class="admin-meta mb-0">
+                    <dt>@(days == 0 ? "Expired on" : "Expires")</dt>
+                    <dd>
+                        @if (days > 0)
+                        {
+                            <strong class="d-block fs-5 fw-semibold">@remaining</strong>
+                        }
+                        <span class="d-inline-flex align-items-center gap-2">
+                            <partial name="_Icon" model='"calendar"' />
+                            <time datetime="@certificate.Expires.ToString("O")">@certificate.Expires.ToString(dateFormat)</time>
+                        </span>
+                    </dd>
+                    <dt>Master key</dt>
+                    <dd>
+                        <span class="text-success me-1"><partial name="_Icon" model='"check"' /></span>
+                        Unlocked at startup
+                    </dd>
+                    <dt>Last successful check</dt>
+                    <dd>
+                        @if (Model.Activity?.LastSuccessfulCheck is { } check)
+                        {
+                            <time datetime="@check.ToString("O")">@check.ToString(dateFormat)</time>
+                        }
+                        else
+                        {
+                            <span class="text-body-secondary">@(Model.Activity == null ? "History unavailable" : "No successful check recorded")</span>
+                        }
+                    </dd>
+                    <dt>Last reminder sent</dt>
+                    <dd>
+                        @if (Model.Activity?.LastReminderSent is { } reminder)
+                        {
+                            <time datetime="@reminder.ToString("O")">@reminder.ToString(dateFormat)</time>
+                        }
+                        else
+                        {
+                            <span class="text-body-secondary">@(Model.Activity == null ? "History unavailable" : "No reminder time recorded")</span>
+                        }
+                    </dd>
+                    <dt>Email reminders</dt>
+                    <dd class="mb-0">90, 60, 30 and 7 days before expiry, and at expiry.</dd>
+                </dl>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-6">
+        <section class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Certificate details</h2>
+                <dl class="admin-meta mb-0">
+                    <dt>Subject</dt>
+                    <dd class="text-break">@certificate.Subject</dd>
+                    <dt>Issuer</dt>
+                    <dd class="text-break">@certificate.Issuer</dd>
+                    <dt>Serial number</dt>
+                    <dd class="font-monospace text-break">@certificate.SerialNumber</dd>
+                    <dt>Public key</dt>
+                    <dd>RSA @certificate.KeySize bits</dd>
+                    <dt>Valid from</dt>
+                    <dd>
+                        <time datetime="@certificate.ValidFrom.ToString("O")">@certificate.ValidFrom.ToString(dateFormat)</time>
+                    </dd>
+                    <dt>Thumbprint</dt>
+                    <dd class="d-flex align-items-center gap-2 mb-0">
+                        <span data-copy-value class="font-monospace text-break">@certificate.Thumbprint</span>
+                        <button type="button" data-copy-field class="btn btn-sm btn-light btn-icon" aria-label="Copy thumbprint">
+                            <partial name="_Icon" model='"copy"' />
+                        </button>
+                    </dd>
+                </dl>
+                <div data-copy-status role="status" class="small"></div>
+            </div>
+        </section>
+    </div>
+</div>

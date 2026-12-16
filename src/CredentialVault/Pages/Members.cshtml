@@ -1,0 +1,308 @@
+@page
+@using CredentialVault.Pages.Admin
+@model CredentialVault.Pages.MembersModel
+@{
+    ViewData["Title"] = "Team members";
+    var team = Model.Team;
+    ViewData["IsAdminView"] = team.IsAdminView;
+    string[] roles = ["Viewer", "Editor", "Owner"];
+    string[] rowRoles = team.IsAdminView ? ["Owner", "Viewer"] : roles;
+    var permissions = new[]
+    {
+        (Label: "Reveal and copy secrets", MinimumRole: "Viewer"),
+        (Label: "Add, edit and delete credentials", MinimumRole: "Editor"),
+        (Label: "Add and remove members", MinimumRole: "Owner")
+    };
+}
+<link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+<div class="people-content" data-current-user="@Model.MyId">
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb mb-2">
+            @if (team.IsAdminView)
+            {
+                <li class="breadcrumb-item"><a asp-page="/Admin/Index">Admin</a></li>
+                <li class="breadcrumb-item"><a asp-page="/Admin/Teams">Teams</a></li>
+            }
+            else
+            {
+                <li class="breadcrumb-item"><a asp-page="/Index">Credentials</a></li>
+                <li class="breadcrumb-item text-break"><a asp-page="/Index" asp-route-vaultId="@team.Id">@team.Name</a></li>
+            }
+            <li class="breadcrumb-item active" aria-current="page">Members</li>
+        </ol>
+    </nav>
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h3 mb-1 text-break">@team.Name members</h1>
+            <p class="text-body-secondary text-break mb-0">
+                @if (team.IsAdminView)
+                {
+                    <text>As an admin, you can add Owners and change an Owner’s role to Viewer.</text>
+                }
+                else if (Model.IsOwner)
+                {
+                    <text>As an Owner, you can add members, change roles and remove people from @team.Name.</text>
+                }
+                else
+                {
+                    <text>Ask the team's Owner to change your role or add members.</text>
+                }
+            </p>
+        </div>
+        @if (team.IsMember)
+        {
+            <form id="leave-team" method="post" asp-page-handler="Leave" asp-route-vaultId="@team.Id"
+                  data-confirm-title="Leave @team.Name?" data-confirm-label="Leave team"
+                  data-confirm="You'll lose access to @team.Name's @Model.CredentialCount @(Model.CredentialCount == 1 ? "credential" : "credentials") straight away. An Owner can add you back."
+                  data-confirm-hint="The last Owner can't leave. Make someone else an Owner first.">
+                <button class="btn btn-outline-danger" data-pending="Leaving…">Leave team</button>
+            </form>
+        }
+    </div>
+    @if (Model.FailedAction == "Member left")
+    {
+        <form-alert heading="Unable to leave the team" />
+    }
+    @if (Model.IsOwner || team.IsAdminView)
+    {
+        var adding = Model.FailedAction == "Member added";
+        var addRole = adding ? Model.ModelState["role"]?.AttemptedValue : null;
+
+        <div class="row g-3">
+            <div class="col-lg-8">
+                <section class="card shadow-sm border-0 mb-3">
+                    <div class="card-body">
+                        @if (team.IsAdminView)
+                        {
+                            <h2 class="h5 mb-3">Add an Owner</h2>
+                            <form method="post" novalidate asp-page-handler="AddOwner" asp-route-vaultId="@team.Id" class="row g-2"
+                                  data-owner-team="@team.Name" data-confirm-style="primary">
+                                <div class="col-md">
+                                    <input class="form-control" placeholder="Name or email" aria-label="Name or email" aria-describedby="owner-help"
+                                           field-error="ownerId" data-required-message="Choose an Owner from the list."
+                                           data-suggest="owner" data-selection="ownerId" autocomplete="off" required
+                                           data-source="@Url.Page("/Members", "OwnerCandidates", new { vaultId = team.Id })" />
+                                    <input type="hidden" name="ownerId" />
+                                </div>
+                                <div class="col-md-auto"><button class="btn btn-primary" data-pending="Adding…">Add Owner</button></div>
+                            </form>
+                            <div class="form-text" id="owner-help">Choose a confirmed, enabled account. All current Owners keep their roles.</div>
+                        }
+                        else
+                        {
+                            <h2 class="h5 mb-3">Add a member</h2>
+                            @if (adding)
+                            {
+                                <form-alert heading="Unable to add this person" />
+                            }
+                            <form method="post" novalidate asp-page-handler="Add" asp-route-vaultId="@team.Id" class="row g-2"
+                                  data-owner-team="@team.Name" data-confirm-style="primary">
+                                <div class="col-md">
+                                    <input class="form-control" name="search" placeholder="Name or email"
+                                           value="@(Model.ModelState["search"]?.AttemptedValue)" field-error="search" data-required-message="Enter a name or email."
+                                           data-suggest="member" data-selection="userId"
+                                           data-source="@Url.Page("/Members", "Candidates", new { vaultId = team.Id })"
+                                           aria-label="Name or email" maxlength="256" required autocomplete="off" />
+                                    <input type="hidden" name="userId" value="@(adding ? Model.ModelState["userId"]?.AttemptedValue : null)" />
+                                </div>
+                                <div class="col-md-auto">
+                                    <select class="form-select" aria-label="New member role" name="role" field-error="role" aria-describedby="owner-help">
+                                        @foreach (var role in roles)
+                                        {
+                                            <option value="@role" selected="@(role == addRole)">@role</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-auto"><button class="btn btn-primary" data-pending="Adding…">Add to team</button></div>
+                            </form>
+                            <div class="form-text" id="owner-help">Pending users can be Viewers or Editors. Only confirmed, enabled accounts can become Owners.</div>
+                        }
+                    </div>
+                </section>
+                @if (Model.FailedAction == "Member role changed" || Model.FailedAction == "Member removed")
+                {
+                    <form-alert heading="Unable to update team membership" />
+                }
+                <div class="card shadow-sm border-0">
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 admin-table member-table @(team.IsAdminView ? "owner-table" : null)">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col">@(team.IsAdminView ? "Current Owners" : "Member")</th>
+                                    <th scope="col" style="width: 1%">Role</th>
+                                    @if (Model.IsOwner)
+                                    {
+                                        <th scope="col" style="width: 20%">Last access</th>
+                                        <th scope="col" style="width: 1%"><span class="visually-hidden">Actions</span></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.People.Count == 0)
+                                {
+                                    <tr><td colspan="2" class="text-center text-body-secondary py-4">No Owners yet. Add an Owner above.</td></tr>
+                                }
+                                @foreach (var member in Model.People)
+                                {
+                                    var domainStart = member.Email.LastIndexOf('@') + 1;
+
+                                    <tr>
+                                        <th scope="row" class="fw-normal">
+                                            <div class="d-flex align-items-center gap-3">
+                                                <span aria-hidden="true" class="admin-avatar bg-primary-subtle text-primary-emphasis">@AdminTabs.Initials(member.Name)</span>
+                                                <div class="admin-profile">
+                                                    <div class="fw-semibold">@member.Name @(member.Id == Model.MyId ? "(you)" : "")</div>
+                                                    <div class="small text-body-secondary">@member.Email[..domainStart]<wbr />@member.Email[domainStart..]</div>
+                                                    @if (team.IsAdminView && member.Disabled)
+                                                    {
+                                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">Disabled</span>
+                                                    }
+                                                    else if (team.IsAdminView && member.Pending)
+                                                    {
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis">Invite pending</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </th>
+                                        <td>
+                                            <form class="member-role d-grid align-items-center gap-2" method="post" asp-page-handler="Change" asp-route-vaultId="@team.Id"
+                                                  data-owner-team="@team.Name" data-member="@member.Name" data-member-email="@member.Email"
+                                                  data-admin-reminder="@(member.ShowAdminReminder ? "true" : null)"
+                                                  data-confirm-style="primary">
+                                                <input type="hidden" name="currentRole" value="@member.Role" />
+                                                <input type="hidden" name="userId" value="@member.Id" />
+                                                <select class="form-select form-select-sm" name="role"
+                                                        disabled="@member.Disabled" aria-label="Role for @member.Name" aria-describedby="@(member.Pending ? "owner-help" : null)">
+                                                    @foreach (var role in rowRoles)
+                                                    {
+                                                        <option selected="@(role == member.Role)" disabled="@(role == "Owner" && member.Pending && member.Role != "Owner")">@role</option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-sm btn-outline-primary invisible" data-show-on-change data-pending="Saving…" disabled="@member.Disabled">Save</button>
+                                            </form>
+                                        </td>
+                                        @if (Model.IsOwner)
+                                        {
+                                            <td class="small">
+                                                @if (member.Disabled)
+                                                {
+                                                    <span class="badge bg-secondary-subtle text-secondary-emphasis">Disabled</span>
+                                                }
+                                                else if (member.Pending)
+                                                {
+                                                    <span class="badge bg-warning-subtle text-warning-emphasis">Invite pending</span>
+                                                }
+                                                else if (member.LastAccess is DateTime last)
+                                                {
+                                                    <time data-time="day" datetime="@last.ToString("O")" title="@last.ToString("MMM d, yyyy HH:mm") UTC">
+                                                        <noscript>@last.ToString("MMM d, yyyy")</noscript>
+                                                    </time>
+                                                }
+                                                else
+                                                {
+                                                    <span>Never</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                @if (member.Id == Model.MyId)
+                                                {
+                                                    <button type="submit" form="leave-team" class="btn btn-sm btn-outline-danger btn-icon" data-pending="Leaving…" aria-label="Leave @team.Name">
+                                                        <partial name="_Icon" model='"trash"' />
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <form method="post" asp-page-handler="Remove" asp-route-vaultId="@team.Id"
+                                                          data-confirm-title="Remove @member.Name from @team.Name?" data-confirm-label="Remove"
+                                                          data-confirm="Access ends immediately. An Owner can add them back.">
+                                                        <input type="hidden" name="userId" value="@member.Id" />
+                                                        <button class="btn btn-sm btn-outline-danger btn-icon" data-pending="Removing…" aria-label="Remove @member.Name">
+                                                            <partial name="_Icon" model='"trash"' />
+                                                        </button>
+                                                    </form>
+                                                }
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="card-footer bg-white small text-body-secondary py-3">
+                        Every team needs an active Owner.
+                        @(team.IsAdminView
+                            ? "To transfer ownership, add the new Owner first, then change the previous Owner’s role to Viewer."
+                            : "To transfer ownership, make someone else an Owner first, then change your role.")
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <section class="card shadow-sm border-0 mb-3">
+                    <div class="card-body">
+                        <h2 class="h5 mb-3">What each role can do</h2>
+                        <table class="table table-sm align-middle mb-0 permissions small">
+                            <thead>
+                                <tr>
+                                    <th scope="col"><span class="visually-hidden">Permission</span></th>
+                                    @foreach (var role in roles)
+                                    {
+                                        <th scope="col" class="text-center fw-semibold">@role</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var permission in permissions)
+                                {
+                                    var firstAllowedRole = Array.IndexOf(roles, permission.MinimumRole);
+
+                                    <tr>
+                                        <th class="fw-normal" scope="row">@permission.Label</th>
+                                        @for (var level = 0; level < roles.Length; level++)
+                                        {
+                                            if (level >= firstAllowedRole)
+                                            {
+                                                <td class="text-center text-success">
+                                                    <partial name="_Icon" model='"check"' />
+                                                    <span class="visually-hidden">Yes</span>
+                                                </td>
+                                            }
+                                            else
+                                            {
+                                                <td class="text-center text-body-secondary">
+                                                    <span aria-hidden="true">–</span>
+                                                    <span class="visually-hidden">No</span>
+                                                </td>
+                                            }
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+                <section class="card shadow-sm border-0">
+                    <div class="card-body small">
+                        @if (team.IsAdminView)
+                        {
+                            <h2 class="h5 mb-2">Admin access</h2>
+                            <p class="mb-0 text-body-secondary text-break">
+                                @(team.IsMember
+                                    ? "Your team role determines what you can do with credentials. Admin access lets you manage Owners."
+                                    : $"You can manage ownership without joining {team.Name}. Only team members can see its credentials.")
+                            </p>
+                        }
+                        else
+                        {
+                            <h2 class="h5 mb-2">Removing someone</h2>
+                            <p class="mb-0 text-body-secondary">Access ends immediately. Check the <a asp-page="/Audit">audit log</a> and rotate any secrets they revealed.</p>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/team-owners.js" asp-append-version="true"></script>
+}

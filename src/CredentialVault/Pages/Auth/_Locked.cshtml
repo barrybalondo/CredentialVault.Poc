@@ -1,0 +1,10 @@
+@model DateTimeOffset
+<div class="text-center">
+    <div class="status-icon bg-danger-subtle text-danger-emphasis"><partial name="_Icon" model='"lock"' /></div>
+    <h1 class="h5 mb-2">Your account is locked</h1>
+    <p class="text-body-secondary mb-4">
+        Too many failed attempts. Try again at <time datetime="@Model.ToString("o")">@Model.UtcDateTime.ToString("MMM d, HH:mm:ss") UTC</time>
+        or ask an admin to unlock it.
+    </p>
+    <a class="btn btn-outline-secondary" asp-page="/Auth/Login">Back to sign in</a>
+</div>

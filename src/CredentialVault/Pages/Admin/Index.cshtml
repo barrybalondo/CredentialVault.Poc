@@ -1,0 +1,129 @@
+@page
+@using CredentialVault.Pages.Admin
+@model CredentialVault.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = "Administration";
+    var inviteRole = Model.ModelState["role"]?.AttemptedValue;
+}
+<partial name="_Tabs" model="Model.Tabs" />
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body py-3">
+        <form-alert heading="Unable to send the invitation" />
+        <div class="row g-2">
+            <div class="col-md">
+                <form method="get" class="input-group">
+                    <input type="search" name="query" value="@Model.Query" class="form-control" aria-label="Search users"
+                           data-suggest="users" data-source="@Url.Page("/Admin/Index", "Suggestions")" autocomplete="off"
+                           placeholder="Search by name, email or team" />
+                    <button class="btn btn-outline-secondary" aria-label="Search users">
+                        <partial name="_Icon" model='"search"' />
+                    </button>
+                </form>
+            </div>
+            <div class="col-md-auto">
+                <form method="post" novalidate asp-page-handler="Invite" class="row g-2">
+                    <div class="col-sm-auto">
+                        <input type="email" name="email" class="form-control" autocomplete="off"
+                               value="@(Model.ModelState["email"]?.AttemptedValue)" field-error="email" data-required-message="Enter an email address."
+                               data-suggest="domain" data-source="@Url.Page("/Admin/Index", "Domains")"
+                               placeholder="Email to add" aria-label="Email to add" maxlength="256" required />
+                    </div>
+                    <div class="col col-sm-auto">
+                        <select name="role" aria-label="New user's role" class="form-select">
+                            <option>User</option>
+                            <option selected="@(inviteRole == "Admin")">Admin</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-primary d-inline-flex align-items-center gap-2" data-pending="Sending…">
+                            <partial name="_Icon" model='"plus"' />
+                            Add user
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="form-text">We email them a link to set their password. Until they use it they show as pending, and you can already add them to teams.</div>
+    </div>
+</div>
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0 admin-table admin-users">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col" style="width: 28%">User</th>
+                    <th scope="col" style="width: 22%">Teams</th>
+                    <th scope="col" style="width: 13%">Role</th>
+                    <th scope="col" style="width: 13%">Status</th>
+                    <th scope="col" style="width: 13%">Last sign-in</th>
+                    <th scope="col" style="width: 11%"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var person in Model.People)
+                {
+                    <tr>
+                        <th class="fw-normal" scope="row">
+                            <div class="d-flex align-items-center gap-3">
+                                <span aria-hidden="true" class="admin-avatar bg-primary-subtle text-primary-emphasis">@AdminTabs.Initials(person.Name)</span>
+                                <div class="admin-profile">
+                                    <div class="fw-semibold">@person.Name @(person.Id == Model.MyId ? "(you)" : "")</div>
+                                    <div class="small text-body-secondary">@person.Email</div>
+                                </div>
+                            </div>
+                        </th>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                @if (person.Teams.Count == 0)
+                                {
+                                    <span class="text-body-secondary small">None</span>
+                                }
+                                @foreach (var team in person.Teams)
+                                {
+                                    <span class="badge rounded-pill text-bg-light border fw-normal text-truncate mw-100" title="@team">@team</span>
+                                }
+                            </div>
+                        </td>
+                        <td>
+                            @if (person.Id == Model.MyId)
+                            {
+                                <select class="form-select form-select-sm" disabled aria-label="Role for @person.Name">
+                                    <option>@person.Role</option>
+                                </select>
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-light border d-flex align-items-center justify-content-between gap-2"
+                                   aria-label="Edit role for @person.Name, currently @person.Role" title="Edit role in Manage"
+                                   asp-page="/Admin/User" asp-route-id="@person.Id" asp-fragment="role">
+                                    @person.Role
+                                    <partial name="_Icon" model='"edit"' />
+                                </a>
+                            }
+                        </td>
+                        <td><span class="badge @AdminTabs.Badge(person.Status)">@person.Status</span></td>
+                        <td class="small">
+                            @if (person.LastSignIn is DateTime last)
+                            {
+                                <time data-time="day" datetime="@last.ToString("O")" title="@last.ToString("MMM d, yyyy HH:mm") UTC">@last.ToString("MMM d, yyyy")</time>
+                            }
+                            else
+                            {
+                                <span>Never</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-secondary" aria-label="Manage @person.Name"
+                               asp-page="/Admin/User" asp-route-id="@person.Id">Manage</a>
+                        </td>
+                    </tr>
+                }
+                @if (Model.People.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center py-4">No matching users. <a asp-page="/Admin/Index">Show all</a></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer bg-white small text-body-secondary py-3">Keep at least two admins. Open Manage to edit someone, send a reset link, unlock or disable them, and see their activity.</div>
+</div>
