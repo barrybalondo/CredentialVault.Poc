@@ -114,7 +114,7 @@ function clearCopyFeedback() {
 
 function beginCopy(button, onFailure) {
     clearCopyFeedback();
-    const status = button.closest('.card').querySelector('[data-copy-status]');
+    const status = button.closest('.card, dialog').querySelector('[data-copy-status]');
     status.textContent = '';
     const attempt = { button, status };
     activeCopy = attempt;
@@ -157,10 +157,11 @@ function beginCopy(button, onFailure) {
     return { write, fail };
 }
 
-for (const button of document.querySelectorAll('[data-copy-field], #secret-actions [data-operation]')) {
+for (const button of document.querySelectorAll('[data-copy-field], #secret-actions [data-operation], #generator-copy, #generator-refresh')) {
     const label = button.getAttribute('aria-label');
     bootstrap.Tooltip.getOrCreateInstance(button, {
         title: label || 'Copied!',
+        container: button.closest('dialog') || false,
         trigger: label ? 'hover focus' : 'manual',
         animation: false,
         fallbackPlacements: ['bottom'],

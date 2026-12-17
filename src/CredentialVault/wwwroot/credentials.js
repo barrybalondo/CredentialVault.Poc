@@ -1,8 +1,29 @@
 (() => {
+    const revealDuration = 30000;
+
+    async function requestSecret(url, data, operation, signal) {
+        data.set("operation", operation);
+        const response = await fetch(url, {
+            method: "POST",
+            body: data,
+            cache: "no-store",
+            redirect: "error",
+            signal
+        });
+        if (!response.ok) throw new Error();
+
+        const { value } = await response.json();
+        if (typeof value !== "string") throw new Error();
+        return value;
+    }
+
     const editor = document.querySelector("#credential-form");
     if (editor) {
         const secret = editor.querySelector("#secret");
         const toggle = editor.querySelector("#toggle-secret");
+        const saved = editor.querySelector("#saved-secret");
+        const status = editor.querySelector("#secret-status");
+        const secretName = editor.querySelector("#secret-name");
         const generator = setupPasswordGenerator(password => {
             showInput(false);
             secret.value = password;
@@ -96,38 +117,95 @@
             fieldLabel(username, type === "OAuthClient" ? "Client ID" : "Username", type === "OAuthClient");
 
             const label = { ApiKey: "Token", OAuthClient: "Client secret" }[type] || "Password";
-            editor.querySelector("#secret-name").textContent = label;
-            toggle.setAttribute("aria-label", "Show " + label.toLowerCase());
+            secretName.textContent = label;
+            showInput(false);
             generator.setAvailable(label === "Password");
             validateUrl(false);
         }
 
+        function updateEye(visible) {
+            toggle.setAttribute("aria-label", (visible ? "Hide " : "Show ") + secretName.textContent.toLowerCase());
+            toggle.querySelector("use").setAttribute("href", visible ? "/icons.svg#eye-off" : "/icons.svg#eye");
+            toggle.classList.toggle("active", visible);
+        }
+
         function showInput(visible) {
             secret.type = visible ? "text" : "password";
-            toggle.setAttribute("aria-pressed", String(visible));
-            toggle.classList.toggle("active", visible);
+            updateEye(visible);
+        }
+
+        let request;
+        let timer;
+
+        function hideSaved() {
+            request?.abort();
+            if (status.textContent) status.textContent = "";
+            if (!saved?.textContent) return;
+
+            clearTimeout(timer);
+            saved.textContent = "";
+            updateEye(false);
+        }
+
+        async function revealSaved() {
+            const controller = new AbortController();
+            request = controller;
+            status.textContent = "";
+            toggle.setAttribute("aria-busy", "true");
+
+            // Never send the editor’s fields with a reveal request.
+            const data = new FormData();
+            data.set("id", editor.elements.Id.value);
+            data.set("__RequestVerificationToken", editor.elements.__RequestVerificationToken.value);
+            try {
+                const value = await requestSecret(saved.dataset.source, data, "reveal", controller.signal);
+                if (controller.signal.aborted || document.hidden || secret.value) return;
+
+                // Keep the stored value out of the editable, submitted field.
+                saved.textContent = value;
+                updateEye(true);
+                timer = setTimeout(hideSaved, revealDuration);
+            } catch {
+                if (!controller.signal.aborted) {
+                    status.textContent = "Couldn’t reveal the secret. Check your access and try again.";
+                }
+            } finally {
+                request = null;
+                toggle.removeAttribute("aria-busy");
+            }
         }
 
         for (const choice of editor.querySelectorAll('input[type="radio"]')) {
             choice.addEventListener("change", () => {
                 secret.value = "";
-                showInput(false);
                 updateType();
             });
         }
         updateType();
-        editor.querySelector("#replace-secret")?.addEventListener("click", () => {
-            editor.querySelector("#stored-secret").hidden = true;
-            editor.querySelector("#new-secret").hidden = false;
-            editor.elements.replace.disabled = false;
-            secret.disabled = false;
-            const label = editor.querySelector("#secret-label");
-            label.htmlFor = secret.id;
-            label.querySelector(".text-danger").hidden = false;
-            secret.focus();
+        toggle.addEventListener("click", () => {
+            if (!editing || secret.value) {
+                showInput(secret.type === "password");
+            } else if (saved.textContent || request) {
+                hideSaved();
+            } else {
+                revealSaved();
+            }
         });
-        toggle.addEventListener("click", () => showInput(secret.type === "password"));
-        window.addEventListener("pagehide", () => secret.value = "");
+        secret.addEventListener("input", () => {
+            if (!editing) return;
+            if (!secret.value) showInput(false);
+            hideSaved();
+        });
+        editor.querySelector("#generate-password").addEventListener("click", hideSaved);
+        editor.addEventListener("submit", hideSaved);
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) hideSaved();
+        });
+        window.addEventListener("pagehide", () => {
+            hideSaved();
+            secret.value = "";
+            showInput(false);
+        });
     }
 
     const picker = document.querySelector(".expiry-picker");
@@ -214,27 +292,14 @@
             buttons.forEach(other => other.setAttribute("aria-disabled", "true"));
             pending = new AbortController();
             try {
-                const data = new FormData(form);
-                data.set("operation", button.dataset.operation);
-                const response = await fetch(form.action, {
-                    method: "POST",
-                    body: data,
-                    cache: "no-store",
-                    redirect: "error",
-                    signal: pending.signal
-                });
-                if (!response.ok) {
-                    throw new Error();
-                }
-
-                const { value } = await response.json();
+                const value = await requestSecret(form.action, new FormData(form), button.dataset.operation, pending.signal);
                 if (pending.signal.aborted || document.hidden) {
                     return;
                 }
 
                 if (button === reveal) {
                     setSecret(value);
-                    hideTimer = setTimeout(hide, 30000);
+                    hideTimer = setTimeout(hide, revealDuration);
                 } else {
                     await copy.write(value);
                 }

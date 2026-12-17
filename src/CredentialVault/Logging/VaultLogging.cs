@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 using Serilog;
 using Serilog.Core;
+using Serilog.Events;
 using Serilog.Extensions.Logging;
 
 namespace CredentialVault;
@@ -10,7 +11,7 @@ namespace CredentialVault;
 internal static class VaultLogging
 {
     private const string OutputTemplate =
-        "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext} {Message:lj}{NewLine}";
+        "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {SourceContext}{SourceSeparator}{Message:lj}{NewLine}";
 
     public static Logger? AddVaultLogging(this WebApplicationBuilder builder)
     {
@@ -38,8 +39,9 @@ internal static class VaultLogging
         builder.Logging.ClearProviders();
         builder.Logging.SetMinimumLevel(LogLevel.Trace);
 
-        // Framework diagnostics can include token-bearing URLs, SQL parameters and request values.
+        // Keep startup and shutdown messages without logging requests or SQL parameters.
         builder.Logging.AddFilter<SerilogLoggerProvider>((category, level) => category == "CredentialVault"
+            || category == "Microsoft.Hosting.Lifetime"
             || category?.StartsWith("CredentialVault.", StringComparison.Ordinal) == true);
         builder.Logging.AddProvider(new SerilogLoggerProvider(logger));
 
@@ -102,6 +104,10 @@ internal static class VaultLogging
     {
         return new LoggerConfiguration()
             .MinimumLevel.Is(settings.MinimumLevel)
+            .Enrich.When(
+                entry => entry.Properties.TryGetValue(Constants.SourceContextPropertyName, out var source)
+                    && source is ScalarValue { Value: string { Length: > 0 } },
+                enrich => enrich.WithProperty("SourceSeparator", " "))
             .WriteTo.Console(outputTemplate: OutputTemplate)
             .WriteTo.File(
                 path: settings.FilePath,

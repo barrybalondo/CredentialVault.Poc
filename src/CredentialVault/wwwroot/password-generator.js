@@ -25,108 +25,79 @@ function randomPassword(length, groups) {
     return result.join("");
 }
 
+// Count strings containing every required group. At each step subtract the
+// strings that omit that group, keeping the other requirements in place.
+function generatedPasswordStrength(length, groups) {
+    function count(index, alphabetSize) {
+        if (index === groups.length) return BigInt(alphabetSize) ** BigInt(length);
+        return count(index + 1, alphabetSize + groups[index].length) - count(index + 1, alphabetSize);
+    }
+
+    const possibilities = count(0, 0);
+    if (possibilities < 2n ** 60n) return "Weak";
+    if (possibilities < 2n ** 80n) return "Moderate";
+    return "Strong";
+}
+
 function setupPasswordGenerator(fillPassword) {
     const button = document.querySelector("#generate-password");
-    const panel = document.querySelector("#password-generator");
-    const content = panel.querySelector(".generator-content");
+    const dialog = document.querySelector("#password-generator");
+    const form = dialog.querySelector("form");
     const status = document.querySelector("#generator-status");
-    const slider = panel.querySelector("#generator-slider");
-    const length = panel.querySelector("#generator-length");
-    const symbols = panel.querySelector("#generator-symbols");
-    const allowed = panel.querySelector("#generator-allowed");
-    const error = panel.querySelector("#generator-error");
-    const viewport = window.visualViewport;
-    const supported = typeof panel.showPopover === "function";
-    panel.hidden = !supported;
+    const preview = form.querySelector("#generator-preview");
+    const strength = form.querySelector("#generator-strength");
+    const refresh = form.querySelector("#generator-refresh");
+    const copy = form.querySelector("#generator-copy");
+    const accept = form.querySelector('[type="submit"]');
+    const slider = form.querySelector("#generator-slider");
+    const length = form.querySelector("#generator-length");
+    const switches = [...form.querySelectorAll(".generator-switches input")];
+    const upper = form.querySelector("#generator-uppercase");
+    const lower = form.querySelector("#generator-lowercase");
+    const numbers = form.querySelector("#generator-numbers");
+    const symbols = form.querySelector("#generator-symbols");
+    const allowed = form.querySelector("#generator-allowed");
+    const exclude = form.querySelector("#generator-exclude");
+    const error = form.querySelector("#generator-error");
+    const copyStatus = form.querySelector("[data-copy-status]");
 
-    function updateTrack() {
-        const progress = (slider.valueAsNumber - slider.min) / (slider.max - slider.min);
-        slider.style.setProperty("--progress", progress * 100 + "%");
+    function clearFeedback() {
+        clearCopyFeedback();
+        copyStatus.textContent = "";
     }
 
-    function position() {
-        if (!supported || !panel.matches(":popover-open")) return;
-        const rect = button.getBoundingClientRect();
-        const top = viewport?.offsetTop ?? 0;
-        const bottom = top + (viewport?.height ?? window.innerHeight);
-        const above = rect.top - top;
-        const below = bottom - rect.bottom;
-        if (rect.bottom < top || rect.top > bottom) {
-            panel.hidePopover();
-            return;
-        }
-        const upwards = below < content.scrollHeight + 24 && above > below;
-        const space = (upwards ? above : below) - 24;
-        const left = Math.max(16, Math.min(rect.right + 16, document.documentElement.clientWidth - 16) - panel.offsetWidth);
-
-        content.style.maxHeight = Math.max(120, space) + "px";
-        panel.style.left = left + "px";
-        panel.style.top = (upwards ? rect.top - panel.offsetHeight - 11 : rect.bottom + 11) + "px";
-        panel.classList.toggle("above", upwards);
-        panel.style.setProperty("--tip", (rect.left + rect.width / 2 - left) + "px");
-    }
-
-    function clearError() {
-        error.hidden = true;
-        panel.querySelector('[aria-invalid]')?.removeAttribute("aria-invalid");
+    function clearPreview() {
+        preview.value = "";
+        strength.hidden = true;
+        refresh.disabled = copy.disabled = accept.disabled = true;
     }
 
     function invalid(field, message) {
+        clearPreview();
         field.setAttribute("aria-invalid", "true");
         error.textContent = message;
         error.hidden = false;
-        position();
-        field.focus();
     }
 
-    panel.addEventListener("beforetoggle", event => {
-        if (event.newState === "open") {
-            status.textContent = "";
-            updateTrack();
-            requestAnimationFrame(position);
-        }
-    });
-    panel.addEventListener("toggle", () => {
-        if (panel.matches(":popover-open")) {
-            content.scrollTop = 0;
-            position();
-        }
-    });
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position);
-    viewport?.addEventListener("resize", position);
-    viewport?.addEventListener("scroll", position);
-
-    panel.addEventListener("input", event => {
-        if (event.target === slider) length.value = slider.value;
-        if (event.target === length && length.validity.valid) slider.value = length.value;
-        updateTrack();
+    function generate() {
+        clearFeedback();
+        error.hidden = true;
+        form.querySelector('[aria-invalid]')?.removeAttribute("aria-invalid");
         allowed.disabled = !symbols.checked;
-        clearError();
-        position();
-    });
-    panel.addEventListener("reset", () => {
-        allowed.disabled = false;
-        clearError();
-        requestAnimationFrame(() => {
-            updateTrack();
-            position();
-        });
-    });
+        const selected = switches.filter(input => input.checked);
+        for (const input of switches) input.disabled = input.checked && selected.length === 1;
 
-    panel.addEventListener("submit", event => {
-        event.preventDefault();
-        if (!panel.matches(":popover-open") || button.hidden) return;
-        clearError();
         if (!length.validity.valid) {
             return invalid(length, "Enter a whole number from 8 to 64.");
         }
+        slider.value = length.value;
+        const progress = (slider.valueAsNumber - slider.min) / (slider.max - slider.min);
+        slider.style.setProperty("--progress", progress * 100 + "%");
 
-        const upper = panel.querySelector("#generator-uppercase");
         const groups = [];
         if (upper.checked) groups.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-        if (panel.querySelector("#generator-lowercase").checked) groups.push("abcdefghijklmnopqrstuvwxyz");
-        if (panel.querySelector("#generator-numbers").checked) groups.push("0123456789");
+        if (lower.checked) groups.push("abcdefghijklmnopqrstuvwxyz");
+        if (numbers.checked) groups.push("0123456789");
         if (symbols.checked) {
             if (!allowed.value || /[a-zA-Z0-9]|[^\x21-\x7E]/.test(allowed.value)) {
                 return invalid(allowed, "Use punctuation only, such as !@#$%.");
@@ -139,18 +110,62 @@ function setupPasswordGenerator(fillPassword) {
         }
         if (!groups.length) return invalid(upper, "Choose at least one character type.");
 
-        const exclude = panel.querySelector("#generator-exclude").checked;
-        const alphabet = exclude ? groups.map(group => group.replace(/[0O1lI]/g, "")) : groups;
-        const password = randomPassword(length.valueAsNumber, alphabet);
-        panel.hidePopover();
+        const alphabet = exclude.checked ? groups.map(group => group.replace(/[0O1lI]/g, "")) : groups;
+        preview.value = randomPassword(length.valueAsNumber, alphabet);
+        preview.scrollLeft = 0;
+        const rating = generatedPasswordStrength(length.valueAsNumber, alphabet);
+        const level = rating.toLowerCase();
+        if (strength.dataset.level !== level) {
+            strength.dataset.level = level;
+            strength.querySelector("use").setAttribute("href", "/icons.svg#shield-" + level);
+            strength.querySelector("span").textContent = rating + " password";
+        }
+        strength.hidden = false;
+        refresh.disabled = copy.disabled = accept.disabled = false;
+    }
+
+    button.addEventListener("click", () => {
+        status.textContent = "";
+        generate();
+        dialog.showModal();
+        form.querySelector(".modal-body").scrollTop = 0;
+    });
+    dialog.querySelector(".btn-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => {
+        // A queued close event can arrive after the next preview has opened.
+        if (dialog.open) return;
+        clearFeedback();
+        clearPreview();
+        bootstrap.Tooltip.getInstance(copy).hide();
+        bootstrap.Tooltip.getInstance(refresh).hide();
+    });
+    window.addEventListener("pagehide", () => {
+        if (dialog.open) dialog.close();
+    });
+
+    form.addEventListener("input", event => {
+        if (event.target === slider) length.value = slider.value;
+        generate();
+    });
+    form.querySelector("#generator-reset").addEventListener("click", () => {
+        form.reset();
+        generate();
+    });
+    refresh.addEventListener("click", generate);
+    copy.addEventListener("click", () => beginCopy(copy).write(preview.value));
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!dialog.open || accept.disabled) return;
+        const password = preview.value;
+        dialog.close();
         fillPassword(password);
         status.textContent = "Password generated.";
     });
 
     return {
         setAvailable(available) {
-            button.hidden = !available || !supported;
-            if (!available && supported) panel.hidePopover();
+            button.hidden = !available || typeof dialog.showModal !== "function";
+            if (!available && dialog.open) dialog.close();
             status.textContent = "";
         }
     };

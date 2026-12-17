@@ -21,8 +21,6 @@ public sealed class EditModel(
     [BindProperty]
     public CredentialInput Input { get; set; } = new();
 
-    public bool ReplacingSecret { get; private set; }
-
     public Guid? OriginalVaultId { get; private set; }
 
     public string? OriginalName { get; private set; }
@@ -81,7 +79,7 @@ public sealed class EditModel(
         return results == null ? Forbid() : new JsonResult(results);
     }
 
-    public async Task<IActionResult> OnPostAsync(string? secret, bool replace)
+    public async Task<IActionResult> OnPostAsync([FromForm] string? secret)
     {
         Environments = await queries.EnvironmentsAsync(HttpContext.RequestAborted);
 
@@ -95,18 +93,18 @@ public sealed class EditModel(
             ModelState.AddModelError("", "Choose a credential type.");
         }
 
-        if (!Id.HasValue || replace)
+        if (string.IsNullOrWhiteSpace(secret))
         {
-            ReplacingSecret = replace;
+            secret = null;
 
-            if (string.IsNullOrWhiteSpace(secret))
+            if (!Id.HasValue)
             {
                 ModelState.AddModelError(nameof(secret), "Enter a secret before saving.");
             }
-            else if (!ModelState.IsValid)
-            {
-                ModelState.AddModelError(nameof(secret), "Re-enter the secret after correcting the form.");
-            }
+        }
+        else if (!ModelState.IsValid)
+        {
+            ModelState.AddModelError(nameof(secret), "Re-enter the secret after correcting the form.");
         }
 
         if (!ModelState.IsValid)
@@ -132,7 +130,7 @@ public sealed class EditModel(
             return Page();
         }
 
-        var saved = await credentials.SaveAsync(Id, Input, Id.HasValue && !replace ? null : secret);
+        var saved = await credentials.SaveAsync(Id, Input, secret);
 
         if (!saved.HasValue)
         {
