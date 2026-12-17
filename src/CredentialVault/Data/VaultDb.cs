@@ -47,6 +47,15 @@ public sealed class VaultDb(DbContextOptions<VaultDb> options)
         userBuilder.Property(user => user.PendingEmail).HasMaxLength(256);
         userBuilder.HasIndex(user => user.NormalizedEmail).IsUnique();
 
+        // Keep both composite Identity primary keys within SQL Server's 900-byte clustered key limit.
+        var loginBuilder = model.Entity<IdentityUserLogin<Guid>>();
+        loginBuilder.Property(login => login.LoginProvider).HasMaxLength(128);
+        loginBuilder.Property(login => login.ProviderKey).HasMaxLength(128);
+
+        var tokenBuilder = model.Entity<IdentityUserToken<Guid>>();
+        tokenBuilder.Property(token => token.LoginProvider).HasMaxLength(128);
+        tokenBuilder.Property(token => token.Name).HasMaxLength(128);
+
         var vaultBuilder = model.Entity<Vault>();
         vaultBuilder.ToTable("Vault");
         vaultBuilder.Property(vault => vault.Name).HasMaxLength(200);
