@@ -23,14 +23,26 @@ internal sealed class WrappedMasterKey
         using var file = File.OpenRead(path);
         var document = JsonSerializer.Deserialize<WrappedMasterKey>(file, Options);
 
-        if (document is not { Version: 1, Algorithm: "RSA-OAEP-SHA256", WrappedKey: not null }
-            || !certificate.Thumbprint.Equals(document.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+        if (document is not { Version: 1, Algorithm: "RSA-OAEP-SHA256", WrappedKey: not null })
         {
-            throw new CryptographicException("Unsupported master key file or certificate mismatch.");
+            throw new ProtectionException("Unsupported Protection:MasterKey format. Expected version 1 and RSA-OAEP-SHA256.");
         }
 
-        using var rsa = certificate.GetRSAPrivateKey() ?? throw new CryptographicException("Missing RSA key.");
-        var key = rsa.Decrypt(document.WrappedKey, RSAEncryptionPadding.OaepSHA256);
+        if (!certificate.Thumbprint.Equals(document.CertificateThumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ProtectionException("The certificate thumbprint does not match Protection:MasterKey.");
+        }
+
+        using var rsa = certificate.GetRSAPrivateKey() ?? throw new ProtectionException("The PFX needs an RSA private key.");
+        byte[] key;
+        try
+        {
+            key = rsa.Decrypt(document.WrappedKey, RSAEncryptionPadding.OaepSHA256);
+        }
+        catch (CryptographicException error)
+        {
+            throw new ProtectionException("Cannot unwrap the master key. Verify the matching PFX and wrapped file.", error);
+        }
 
         try
         {

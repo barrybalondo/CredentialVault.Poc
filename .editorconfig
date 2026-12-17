@@ -1,0 +1,23 @@
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+csharp_new_line_before_open_brace = all
+csharp_prefer_braces = true:warning
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+
+dotnet_diagnostic.IDE0055.severity = warning
+dotnet_diagnostic.IDE0011.severity = warning
+dotnet_diagnostic.IDE0161.severity = warning
+dotnet_diagnostic.IDE0007.severity = suggestion
+
+# Application services share a namespace across feature folders.
+[src/CredentialVault/{Administration,Audit,Autocomplete,Credentials,Data,Email,Identity,Logging,Vaults}/*.cs]
+dotnet_style_namespace_match_folder = false
+
+[src/CredentialVault/{Administration,Credentials,Data,Identity}/*/*.cs]
+dotnet_style_namespace_match_folder = false

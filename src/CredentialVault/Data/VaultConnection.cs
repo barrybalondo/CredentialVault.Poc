@@ -4,7 +4,7 @@ namespace CredentialVault;
 
 public static class VaultConnection
 {
-    public static string Configure(string? connection, bool development)
+    public static string Configure(string? connection)
     {
         if (string.IsNullOrWhiteSpace(connection))
         {
@@ -24,16 +24,11 @@ public static class VaultConnection
         }
 
         string[] systemDatabases = ["master", "model", "msdb", "tempdb"];
-        string[] localServers = ["host.docker.internal,1433", "localhost,1433", "127.0.0.1,1433", "localhost"];
-        var allowLocalCertificate = development
-            && localServers.Contains(sql.DataSource, StringComparer.OrdinalIgnoreCase);
-
         if (string.IsNullOrWhiteSpace(sql.DataSource)
             || string.IsNullOrWhiteSpace(sql.InitialCatalog)
-            || systemDatabases.Contains(sql.InitialCatalog.Trim(), StringComparer.OrdinalIgnoreCase)
-            || (sql.TrustServerCertificate && !allowLocalCertificate))
+            || systemDatabases.Contains(sql.InitialCatalog.Trim(), StringComparer.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("Check the SQL server, dedicated database and certificate trust settings.");
+            throw new InvalidOperationException("ConnectionStrings:Vault requires a server and a dedicated, non-system database.");
         }
 
         if (sql.Encrypt == SqlConnectionEncryptOption.Optional)

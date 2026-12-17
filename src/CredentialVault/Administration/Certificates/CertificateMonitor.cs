@@ -21,7 +21,7 @@ internal sealed class CertificateMonitor(
             }
             catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
-                log.LogError("Certificate reminder check failed ({Reason}).", VaultLogging.FailureReason(error));
+                log.LogError("Certificate reminder check failed. {Reason}", VaultLogging.FailureReason(error));
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
@@ -64,7 +64,7 @@ internal sealed class CertificateMonitor(
             }
             catch (Exception error) when (!cancellationToken.IsCancellationRequested)
             {
-                log.LogError("Certificate reminder failed ({Reason}).", VaultLogging.FailureReason(error));
+                log.LogError("Certificate reminder failed. {Reason}", VaultLogging.FailureReason(error));
 
                 return false;
             }

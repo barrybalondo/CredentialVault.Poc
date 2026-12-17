@@ -19,7 +19,7 @@ public sealed class DailyCleanup(
             }
             catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
-                log.LogError("Scheduled cleanup failed ({Reason}).", VaultLogging.FailureReason(error));
+                log.LogError("Scheduled cleanup failed. {Reason}", VaultLogging.FailureReason(error));
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }

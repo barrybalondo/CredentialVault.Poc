@@ -1,51 +1,52 @@
 # Credential Vault POC
 
-Disposable IIS demo for **synthetic credentials only**. Keep the running site and test inbox private. Each installation generates its own keys.
+Disposable IIS demo for **synthetic credentials only**. Keep the site and test inbox private.
 
-## 1. Publish
+**Upgrading an existing POC?** Keep the current PFX, password, wrapped key and XML directories. Skip database setup and `New`. Move `Mail:BaseUrl` to `Application:BaseUrl`. Merge any private settings you still need into the deployed `appsettings.json` and move the old `appsettings.Production.json` out of the site.
 
-Use the .NET 10 SDK on the build machine. From this folder, run
+## 1. Publish and prepare IIS
+
+On the build machine with the .NET 10 SDK, run
 
 ```powershell
 dotnet publish .\src\CredentialVault\CredentialVault.csproj -c Release -o .\publish
 ```
 
-On the Windows server, install IIS followed by the .NET 10 Hosting Bundle. Copy the contents of `publish` to `C:\inetpub\CredentialVault.Poc` and copy `tools` to a separate staging folder.
+Install IIS, then the .NET 10 Hosting Bundle. Copy the published files to a private site folder and `tools` to a separate staging folder. Create an IIS pool named `CredentialVault.Poc` with **No Managed Code**, one worker and `ApplicationPoolIdentity`. Grant it read and execute on the site. Bind HTTPS using a certificate trusted by test browsers, matching the site hostname. Leave the site stopped during setup.
 
-## 2. Set up SQL Server
+## 2. Prepare SQL Server
 
-Create an empty `CredentialVaultPoc` database. In SSMS, run the six scripts in [001](database/001_Initialization/Deploy) followed by the three in [002](database/002_CredentialEnvironments/Deploy), in filename order. In a private copy of `005_InsertInitialUsers.sql`, replace both admin email nulls with distinct test addresses.
+Create an empty `CredentialVaultPoc` database. In SSMS run the six [001 scripts](database/001_Initialization/Deploy), then the three [002 scripts](database/002_CredentialEnvironments/Deploy) in filename order. In a private copy of `005_InsertInitialUsers.sql`, supply two distinct test admin emails. Assign the application database user to `VaultRuntime`.
 
-Give the application's SQL user the `VaultRuntime` database role. Use a trusted SQL Server certificate.
+## 3. Generate the vault keys once
 
-## 3. Configure IIS and appsettings
+From the staging folder on the IIS server, run in elevated PowerShell 7 or Windows PowerShell 5.1 with .NET Framework 4.8
 
-Create a stopped HTTPS site and an application pool named `CredentialVault.Poc` with **No Managed Code**, one worker process and `ApplicationPoolIdentity`. Use a trusted IIS certificate. Limit site folder access to administrators, SYSTEM and the pool identity (read and execute).
+```powershell
+.\tools\VaultKeys.ps1 -Action New -AppPool CredentialVault.Poc
+```
 
-Edit the **deployed** `appsettings.json` only.
+Accept the suggested data directory or specify a fresh folder with `-Path D:\VaultData`. Enter your own PFX password or press Enter and type `COPY` to generate one. Only use COPY with clipboard history and sync off. Save the password securely and clear the clipboard. The script verifies the keys and applies pool permissions. It leaves appsettings alone. This PFX is separate from IIS HTTPS.
+
+## 4. Edit the deployed appsettings.json and start
 
 | Setting | Value |
 | --- | --- |
-| `AllowedHosts` | IIS hostname without the scheme or port |
-| `ConnectionStrings:Vault` | SQL host and database. The sample uses Windows authentication. |
-| `Mail:BaseUrl` | Full HTTPS site URL for email links |
-| `Mail:Host`, `Mail:Port`, `Mail:From` | Defaults target local Mailpit on port 1025. Use a private SMTP relay without authentication or TLS. |
+| `AllowedHosts` | Defaults to `*`. Use an explicit hostname if IIS accepts arbitrary hosts. |
+| `Application:BaseUrl` | Exact browser URL including HTTPS and any custom port, e.g. `https://vault.example.test:8443`. |
+| `ConnectionStrings:Vault` | Set server, database and identity. Encryption stays on. Prefer a trusted SQL certificate. `TrustServerCertificate=True` skips server verification for an isolated demo. |
+| `Mail` | Defaults to local Mailpit on port 1025. The relay must support SMTP without authentication or TLS. |
+| `Protection` | Copy the fields printed by the script. Replace the password placeholder privately. |
+| `Logging:FilePath` | Use the writable Logs directory, e.g. `C:/ProgramData/CredentialVault.Poc/Logs/vault-.log`. |
 
-## 4. Generate keys and start
+Use forward slashes in JSON paths. Leave **Load User Profile** at its default. Start the site. Open an admin invitation in your test inbox (local Mailpit at `http://localhost:8025`), set a password and sign in with the emailed code. If startup fails, check the newest vault log. For invalid JSON, check IIS startup output. Keep private settings and all key files out of Git.
 
-From the staging folder on the IIS server, run once in elevated PowerShell (Windows PowerShell 5.1 with .NET Framework 4.8 or PowerShell 7).
+## Renew the vault certificate
+
+Back up the database, XML ring, current PFX, password and `masterkey.json`. Use the **active pair's folder** for `-CurrentPath`. Adjust both paths for your installation.
 
 ```powershell
-.\tools\Generate-PocKeys.ps1
-$root = "$env:ProgramData\CredentialVault.Poc"
-$pool = 'IIS AppPool\CredentialVault.Poc'
-icacls.exe $root /grant "${pool}:(OI)(CI)RX"
-foreach ($name in 'Keys','Backup','Logs') {
-    icacls.exe "$root\$name" /grant "${pool}:(OI)(CI)M"
-}
-Copy-Item "$root\appsettings.Production.json" 'C:\inetpub\CredentialVault.Poc\'
+.\tools\VaultKeys.ps1 -Action Rewrap -Path C:\ProgramData\CredentialVault.Poc -CurrentPath C:\ProgramData\CredentialVault.Poc\Protection -AppPool CredentialVault.Poc
 ```
 
-The script creates a 180-day PFX and wrapped master key under `Protection`. The private Production override supplies their paths, the PFX password and log location. **Keep these files out of Git.** Reuse them on redeploy. The PFX is separate from the IIS certificate.
-
-Start the site in the default **Production** environment. Open the admin invitation in Mailpit (`http://localhost:8025`) or your test inbox, set a password and sign in with the emailed code.
+Enter the old and new PFX passwords when prompted. You need the current PFX and its matching wrapped key file. The script unwraps the key in memory and verifies the **same master key** under a new certificate in a separate folder. Stop the site, update only `Protection:Certificate`, `MasterKey` and `Password`, then restart and open an existing test credential. Leave `Directory` and `Backup` unchanged. If verification fails, stop the site and restore the three previous settings together. Never run `New` to renew.

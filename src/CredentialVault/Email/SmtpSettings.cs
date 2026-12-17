@@ -12,23 +12,30 @@ public sealed class SmtpSettings
 
     public SmtpSettings(string? host, string? port, string? from)
     {
+        var errors = new List<string>();
+
         if (string.IsNullOrWhiteSpace(host))
         {
-            throw new InvalidOperationException("Configure Mail:Host.");
+            errors.Add("Configure Mail:Host.");
         }
 
         if (!int.TryParse(port, out var number) || number < 1 || number > 65535)
         {
-            throw new InvalidOperationException("Configure Mail:Port with a valid SMTP port.");
+            errors.Add("Configure Mail:Port with a valid SMTP port.");
         }
 
         if (!MailAddress.TryCreate(from, "Credential Vault", out var sender))
         {
-            throw new InvalidOperationException("Configure Mail:From with a sender address.");
+            errors.Add("Configure Mail:From with a sender address.");
         }
 
-        Host = host;
+        if (errors.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+        }
+
+        Host = host!;
         Port = number;
-        From = sender;
+        From = sender!;
     }
 }

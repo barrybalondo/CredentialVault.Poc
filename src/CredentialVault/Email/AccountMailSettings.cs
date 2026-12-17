@@ -14,7 +14,7 @@ public sealed class AccountMailSettings
             || uri.Query.Length != 0
             || uri.Fragment.Length != 0)
         {
-            throw new InvalidOperationException("Configure Mail:BaseUrl with the public HTTPS base URL.");
+            throw new InvalidOperationException("Application:BaseUrl must be an absolute HTTPS URL without credentials, a query or a fragment.");
         }
 
         BaseUrl = baseUrl.TrimEnd('/');

@@ -42,7 +42,7 @@ public sealed class SafeResponse(RequestDelegate next, ILogger<SafeResponse> log
             var page = context.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>()?.ViewEnginePath;
 
             log.LogError(
-                "Reference {Reference} failed on {Page} ({Reason}).",
+                "Reference {Reference} failed on {Page}. {Reason}",
                 reference,
                 page ?? "request",
                 VaultLogging.FailureReason(exception));

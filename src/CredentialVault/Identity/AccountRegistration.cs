@@ -2,13 +2,10 @@ namespace CredentialVault;
 
 public static class AccountRegistration
 {
-    public static void AddVaultAccounts(this WebApplicationBuilder builder)
+    public static void AddVaultAccounts(this IServiceCollection services, SmtpSettings smtp, AccountMailSettings links)
     {
-        var services = builder.Services;
-        var mail = builder.Configuration.GetSection("Mail");
-
-        services.AddSingleton(new SmtpSettings(host: mail["Host"], port: mail["Port"], from: mail["From"]));
-        services.AddSingleton(new AccountMailSettings(mail["BaseUrl"], builder.Environment.ContentRootPath));
+        services.AddSingleton(smtp);
+        services.AddSingleton(links);
         services.AddSingleton<EmailSender>();
         services.AddSingleton<AccountMail>();
 

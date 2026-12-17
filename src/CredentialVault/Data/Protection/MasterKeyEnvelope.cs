@@ -14,7 +14,7 @@ internal sealed class MasterKeyEnvelope : IXmlEncryptor, IDisposable
     {
         if (key.Length != 32)
         {
-            throw new CryptographicException("Expected a 256-bit master key.");
+            throw new ProtectionException("Expected a 256-bit master key.");
         }
 
         this.key = key.ToArray();

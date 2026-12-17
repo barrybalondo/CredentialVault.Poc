@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
 using Serilog;
 using Serilog.Core;
@@ -46,17 +48,55 @@ internal static class VaultLogging
 
     public static string FailureReason(Exception exception)
     {
-        // EF may wrap SQL failures. Provider messages can expose connection or credential values.
+        // Report only operator messages that we control. Provider messages can contain secrets.
+        if (exception is SettingsException)
+        {
+            return exception.Message;
+        }
+
+        var detail = exception is ProtectionException ? exception.Message : null;
+        var cause = exception.GetBaseException();
         for (var error = exception; error != null; error = error.InnerException)
         {
             if (error is SqlException sql)
             {
-                return $"SQL {sql.Number}";
+                cause = sql;
+                detail = $"SQL {sql.Number}. " + SqlHint(sql.Number);
+                break;
             }
         }
 
-        return exception.GetBaseException().GetType().Name;
+        detail ??= cause switch
+        {
+            UnauthorizedAccessException => "Access denied. Check permissions for the application identity.",
+            FileNotFoundException or DirectoryNotFoundException => "A required file or directory is missing.",
+            CryptographicException => "Check the certificate, wrapped key and XML key ring belong together.",
+            _ => null
+        };
+
+        var reason = cause.GetType().Name + (detail == null ? "" : ": " + detail);
+        // Limit the trace to application methods without arguments, source paths or exception text.
+        var frames = new StackTrace(exception, false).ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line.StartsWith("   at CredentialVault.", StringComparison.Ordinal)
+                || line.StartsWith("   at Program.", StringComparison.Ordinal))
+            .Select(line => line.Split('(')[0] + "()")
+            .Distinct()
+            .Take(4);
+        return string.Join(Environment.NewLine, frames.Prepend(reason));
     }
+
+    internal static string SqlHint(int number) => number switch
+    {
+        18456 => "Login failed. Check the SQL login or the application pool identity.",
+        4060 => "Cannot open the database. Check its name and the login's access.",
+        229 => "Permission denied. Check the VaultRuntime role.",
+        208 => "Missing database object. Check the database and deployment scripts.",
+        -2 => "SQL operation timed out. Check connectivity and server availability.",
+        -2146893019 or -2146762487 => "SQL certificate chain is untrusted. Check the issuing CA.",
+        -2146893022 => "SQL certificate name mismatch. Check the server hostname.",
+        _ => "Check SQL connectivity, database access and the server log."
+    };
 
     internal static Logger CreateLogger(LoggingSettings settings)
     {

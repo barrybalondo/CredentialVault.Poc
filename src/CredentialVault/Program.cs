@@ -4,36 +4,53 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args);
-
-using var logger = builder.AddVaultLogging();
-
-if (logger == null)
+WebApplicationBuilder builder;
+try
 {
+    builder = WebApplication.CreateBuilder(args);
+}
+catch (Exception error) when (error is InvalidDataException or FormatException or IOException or UnauthorizedAccessException)
+{
+    if (error.GetBaseException() is System.Text.Json.JsonException { LineNumber: long line })
+    {
+        Console.Error.WriteLine($"Invalid configuration JSON near line {line + 1}. Check quotes and use forward slashes in paths.");
+    }
+    else
+    {
+        Console.Error.WriteLine("Cannot load configuration. Check JSON syntax, duplicate keys and file permissions.");
+    }
+
     return 1;
 }
 
-var stage = "protection key and certificate configuration";
+// One deployed JSON file. Keep CI environment variables and local user secrets.
+var environmentFile = $"appsettings.{builder.Environment.EnvironmentName}.json";
+var sources = builder.Configuration.Sources;
+foreach (var source in sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>()
+    .Where(source => string.Equals(source.Path, environmentFile, StringComparison.OrdinalIgnoreCase)).ToArray())
+{
+    sources.Remove(source);
+}
+
+using var logger = builder.AddVaultLogging();
+
+var stage = "settings validation";
 
 try
 {
-    var protectionSection = builder.Configuration.GetSection("Protection");
-    var protection = new ProtectionSettings(
-        directory: protectionSection["Directory"],
-        backup: protectionSection["Backup"],
-        certificate: protectionSection["Certificate"],
-        password: protectionSection["Password"],
-        masterKey: protectionSection["MasterKey"]);
+    var settings = StartupSettings.Read(builder.Configuration, builder.Environment.ContentRootPath);
+    if (logger == null)
+    {
+        return 1;
+    }
 
+    stage = "protection key and certificate configuration";
+    var protection = settings.Protection;
     using var envelope = Protection.OpenMasterKey(protection, out var certificate);
     builder.Services.AddSingleton(certificate);
     builder.Services.AddVaultProtection(protection.KeyDirectory, protection.BackupDirectory, envelope);
 
-    stage = "SQL connection configuration";
-    var connection = VaultConnection.Configure(
-        builder.Configuration.GetConnectionString("Vault"),
-        builder.Environment.IsDevelopment());
-    builder.Services.AddDbContext<VaultDb>(options => options.UseSqlServer(connection));
+    builder.Services.AddDbContext<VaultDb>(options => options.UseSqlServer(settings.Connection));
 
     stage = "identity configuration";
     builder.Services.AddSingleton(TimeProvider.System);
@@ -110,7 +127,7 @@ try
     builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/"));
 
     stage = "account and mail configuration";
-    builder.AddVaultAccounts();
+    builder.Services.AddVaultAccounts(settings.Smtp, settings.Links);
 
     builder.Services.AddScoped<VaultAccess>();
     builder.Services.AddScoped<CredentialService>();
@@ -165,7 +182,15 @@ try
 }
 catch (Exception exception)
 {
-    logger.Fatal("Credential Vault failed during {Stage} ({Reason}).", stage, VaultLogging.FailureReason(exception));
+    var reason = VaultLogging.FailureReason(exception);
+    if (logger == null)
+    {
+        Console.Error.WriteLine(reason);
+    }
+    else
+    {
+        logger.Fatal("Credential Vault failed during {Stage}. {Reason}", stage, reason);
+    }
 
     return 1;
 }

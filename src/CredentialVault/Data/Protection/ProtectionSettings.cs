@@ -19,23 +19,45 @@ public sealed class ProtectionSettings
         string? password,
         string? masterKey)
     {
-        KeyDirectory = Path.GetFullPath(Required(directory, "Directory"));
-        BackupDirectory = Path.GetFullPath(Required(backup, "Backup"));
-        Certificate = Required(certificate, "Certificate");
-        Password = Required(password, "Password");
-        MasterKey = Path.GetFullPath(Required(masterKey, "MasterKey"));
+        var errors = new List<string>();
+        string FullPath(string? value, string name)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                try
+                {
+                    return Path.GetFullPath(value);
+                }
+                catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    // Never include user-provided paths in startup diagnostics.
+                }
+            }
 
-        if (Path.TrimEndingDirectorySeparator(KeyDirectory).Equals(
+            errors.Add($"Configure Protection:{name} with a valid path.");
+            return "";
+        }
+
+        KeyDirectory = FullPath(directory, "Directory");
+        BackupDirectory = FullPath(backup, "Backup");
+        Certificate = FullPath(certificate, "Certificate");
+        MasterKey = FullPath(masterKey, "MasterKey");
+        if (string.IsNullOrWhiteSpace(password))
+        {
+            errors.Add("Configure Protection:Password with the PFX password.");
+        }
+
+        Password = password ?? "";
+
+        if (KeyDirectory.Length > 0 && Path.TrimEndingDirectorySeparator(KeyDirectory).Equals(
             Path.TrimEndingDirectorySeparator(BackupDirectory), StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("Configure a separate key backup directory.");
+            errors.Add("Configure a separate Protection:Backup directory.");
         }
-    }
 
-    private static string Required(string? value, string name)
-    {
-        return string.IsNullOrWhiteSpace(value)
-            ? throw new InvalidOperationException($"Configure Protection:{name}.")
-            : value;
+        if (errors.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+        }
     }
 }
