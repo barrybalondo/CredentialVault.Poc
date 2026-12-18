@@ -35,8 +35,7 @@ public sealed class MemberQueries(VaultDb db, VaultAccess access, TeamService te
         }
 
         var isOwner = team.Role == "Owner";
-        var adminView = isAdmin && !isOwner;
-        var people = isOwner || adminView ? await RosterAsync(vaultId, adminView, cancellationToken) : [];
+        var people = isOwner || isAdmin ? await RosterAsync(vaultId, cancellationToken) : [];
 
         return new TeamInfo(
             vaultId,
@@ -44,18 +43,17 @@ public sealed class MemberQueries(VaultDb db, VaultAccess access, TeamService te
             team.CredentialCount,
             IsOwner: isOwner,
             IsMember: team.Role != null,
-            IsAdminView: adminView,
+            IsAdmin: isAdmin,
             People: people);
     }
 
     private async Task<IReadOnlyList<TeamMember>> RosterAsync(
         Guid vaultId,
-        bool ownersOnly,
         CancellationToken cancellationToken)
     {
         var admins = VisibleAdminIds();
         var people = await db.Members
-            .Where(member => member.VaultId == vaultId && (!ownersOnly || member.Role == "Owner"))
+            .Where(member => member.VaultId == vaultId)
             .OrderBy(member => member.User.DisplayName)
             .Select(member => new TeamMember(
                 member.UserId,
@@ -65,7 +63,7 @@ public sealed class MemberQueries(VaultDb db, VaultAccess access, TeamService te
                 Pending: !member.User.EmailConfirmed,
                 Disabled: member.User.IsDisabled,
                 ShowAdminReminder: admins.Contains(member.UserId),
-                LastAccess: ownersOnly ? null : db.Events.Where(auditEvent => auditEvent.ActorUserId == member.UserId
+                LastAccess: db.Events.Where(auditEvent => auditEvent.ActorUserId == member.UserId
                     && auditEvent.VaultId == vaultId
                     && auditEvent.Succeeded
                     && !auditEvent.Personal
@@ -84,9 +82,11 @@ public sealed class MemberQueries(VaultDb db, VaultAccess access, TeamService te
     {
         var userId = access.UserId;
 
-        if (!await teams.ActiveOwners.AnyAsync(member => member.VaultId == vaultId
-            && member.UserId == userId && member.Vault.OwnerUserId == null
-            && member.Vault.DeletedDate == null, cancellationToken))
+        var admin = await access.IsAdminAsync();
+
+        if (!await teams.Teams.AnyAsync(team => team.Id == vaultId
+            && (admin || teams.ActiveOwners.Any(member => member.VaultId == team.Id && member.UserId == userId)),
+            cancellationToken))
         {
             return null;
         }
@@ -100,28 +100,6 @@ public sealed class MemberQueries(VaultDb db, VaultAccess access, TeamService te
         var eligible = ownerOnly ? teams.OwnerCandidates : teams.Candidates;
         var candidates = eligible.Where(user =>
             !db.Members.Any(member => member.VaultId == vaultId && member.UserId == user.Id));
-
-        return await Suggestions.PeopleAsync(candidates, term, cancellationToken, VisibleAdminIds());
-    }
-
-    public async Task<IReadOnlyList<Suggestion>?> OwnerCandidatesAsync(
-        Guid vaultId,
-        string? term,
-        CancellationToken cancellationToken)
-    {
-        if (!await access.IsAdminAsync() || !await teams.Teams.AnyAsync(vault => vault.Id == vaultId, cancellationToken)
-            || await access.RoleAsync(vaultId) == "Owner")
-        {
-            return null;
-        }
-
-        if (term == null)
-        {
-            return [];
-        }
-
-        var candidates = teams.OwnerCandidates.Where(user => !db.Members.Any(member =>
-            member.VaultId == vaultId && member.UserId == user.Id && member.Role == "Owner"));
 
         return await Suggestions.PeopleAsync(candidates, term, cancellationToken, VisibleAdminIds());
     }

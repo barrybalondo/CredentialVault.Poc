@@ -6,5 +6,10 @@ public sealed record TeamInfo(
     int CredentialCount,
     bool IsOwner,
     bool IsMember,
-    bool IsAdminView,
-    IReadOnlyList<TeamMember> People);
+    bool IsAdmin,
+    IReadOnlyList<TeamMember> People)
+{
+    public bool CanManageMembers => IsAdmin || IsOwner;
+
+    public bool UseAdminNavigation(bool fromAdmin) => IsAdmin && (fromAdmin || !IsMember);
+}

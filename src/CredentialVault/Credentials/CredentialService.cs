@@ -16,9 +16,44 @@ public sealed class CredentialService(
 {
     private readonly IDataProtector protector = provider.CreateProtector("CredentialVault.Secrets.v1");
 
+    private readonly IDataProtector editProtector = provider.CreateProtector("CredentialVault.Edit.v1");
+
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public async Task<Guid?> SaveAsync(Guid? id, CredentialInput input, string? secret)
+    private IDataProtector EditProtector(Guid id)
+    {
+        return editProtector.CreateProtector(access.UserId.ToString()).CreateProtector(id.ToString());
+    }
+
+    public string ProtectEdit(Guid id, CredentialEdit edit)
+    {
+        var original = new CredentialEditSnapshot(edit.Input, edit.SecretVersion);
+
+        return EditProtector(id).Protect(JsonSerializer.Serialize(original));
+    }
+
+    private CredentialEditSnapshot? ReadEdit(Guid id, string? snapshot)
+    {
+        if (string.IsNullOrEmpty(snapshot))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<CredentialEditSnapshot>(EditProtector(id).Unprotect(snapshot));
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<CredentialSaveResult?> SaveAsync(
+        Guid? id,
+        CredentialInput input,
+        string? secret,
+        string? snapshot)
     {
         // Hold the source and destination permission checks through the write.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -51,6 +86,20 @@ public sealed class CredentialService(
                 return null;
             }
 
+            var original = ReadEdit(id.Value, snapshot);
+            var merged = original?.Merge(input, existing, changingSecret: secret != null);
+
+            if (merged == null)
+            {
+                Record(existing, action, failure: "Edit conflict");
+
+                await db.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return new CredentialSaveResult(existing.Id, Changed: false, Conflict: true);
+            }
+
+            input = merged;
             item = existing;
 
             if (existing.VaultId != destination.Id)
@@ -93,6 +142,13 @@ public sealed class CredentialService(
                     ? "Secret"
                     : property.Metadata.Name)];
 
+            if (fields.Length == 0)
+            {
+                await transaction.CommitAsync();
+
+                return new CredentialSaveResult(item.Id, Changed: false);
+            }
+
             item.ModifiedDate = Now;
             item.ModifiedByUserId = access.UserId;
         }
@@ -103,7 +159,7 @@ public sealed class CredentialService(
 
         await transaction.CommitAsync();
 
-        return item.Id;
+        return new CredentialSaveResult(item.Id, Changed: true);
     }
 
     public async Task<bool> SetDeletedAsync(Guid id, bool deleted)
@@ -139,7 +195,15 @@ public sealed class CredentialService(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-        var item = await access.VisibleCredentials().Include(credential => credential.Vault)
+        var query = access.VisibleCredentials();
+
+        if (operation == "unlock")
+        {
+            var editable = access.Editable().Select(vault => vault.Id);
+            query = query.Where(credential => editable.Contains(credential.VaultId));
+        }
+
+        var item = await query.Include(credential => credential.Vault)
             .SingleOrDefaultAsync(credential => credential.Id == id && credential.DeletedDate == null);
 
         var (action, value, failure) = ReadSecret(item, operation);
@@ -165,6 +229,7 @@ public sealed class CredentialService(
     {
         var action = operation switch
         {
+            "unlock" => "Secret accessed for editing",
             "reveal" => "Revealed secret",
             "copy" => "Copied secret",
             "connection" => "Copied connection string",
@@ -174,6 +239,7 @@ public sealed class CredentialService(
 
         if (item == null
             || action == null
+            || (operation == "unlock" && !CredentialInput.Types.ContainsKey(item.Type))
             || (operation == "connection" && item.Type != "Database")
             || (operation == "azure" && item.Type != "OAuthClient"))
         {
@@ -220,11 +286,17 @@ public sealed class CredentialService(
         return secret;
     }
 
-    private Task<Credential?> EditableItemAsync(Guid id)
+    private async Task<Credential?> EditableItemAsync(Guid id)
     {
+        if (db.Database.IsSqlServer())
+        {
+            // Queue simultaneous writers before both take shared locks and try to upgrade them.
+            await db.Database.ExecuteSqlAsync($"SELECT [Id] FROM dbo.Credential WITH (UPDLOCK) WHERE [Id] = {id}");
+        }
+
         var editable = access.Editable().Select(vault => vault.Id);
 
-        return db.Credentials.Include(credential => credential.Vault)
+        return await db.Credentials.Include(credential => credential.Vault)
             .SingleOrDefaultAsync(credential => credential.Id == id && editable.Contains(credential.VaultId));
     }
 
@@ -247,7 +319,7 @@ public sealed class CredentialService(
         await db.SaveChangesAsync();
     }
 
-    private void Record(Credential item, string action, string[]? fields = null)
+    private void Record(Credential item, string action, string[]? fields = null, string? failure = null)
     {
         audit.Add(
             category: "Change",
@@ -257,6 +329,7 @@ public sealed class CredentialService(
             targetName: item.Name,
             vaultId: item.VaultId,
             personal: item.Vault.OwnerUserId != null,
+            failure: failure,
             fields: fields);
     }
 }

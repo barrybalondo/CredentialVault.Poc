@@ -21,14 +21,12 @@
     if (editor) {
         const secret = editor.querySelector("#secret");
         const toggle = editor.querySelector("#toggle-secret");
-        const saved = editor.querySelector("#saved-secret");
         const status = editor.querySelector("#secret-status");
         const secretName = editor.querySelector("#secret-name");
+        const unlockUrl = toggle.dataset.unlockUrl;
         const generator = setupPasswordGenerator(password => {
-            showInput(false);
-            secret.value = password;
+            fillSecret(password, true);
             secret.dispatchEvent(new Event("input", { bubbles: true }));
-            secret.focus();
         });
         const url = editor.querySelector("#Input_Url");
         const warning = editor.querySelector("#http-warning");
@@ -116,10 +114,10 @@
             fieldLabel(editor.querySelector("#Input_Host"), type === "Database" ? "Server" : "Host (optional)", type === "Database");
             fieldLabel(username, type === "OAuthClient" ? "Client ID" : "Username", type === "OAuthClient");
 
-            const label = { ApiKey: "Token", OAuthClient: "Client secret" }[type] || "Password";
-            secretName.textContent = label;
+            const selected = editor.querySelector('input[name="Input.Type"]:checked');
+            if (selected) secretName.textContent = selected.dataset.secretLabel;
             showInput(false);
-            generator.setAvailable(label === "Password");
+            generator.setAvailable(type === "Website" || type === "Database" || type === "Account");
             validateUrl(false);
         }
 
@@ -129,49 +127,67 @@
             toggle.classList.toggle("active", visible);
         }
 
-        function showInput(visible) {
-            secret.type = visible ? "text" : "password";
-            updateEye(visible);
-        }
-
         let request;
         let timer;
+        let originalSecret;
 
-        function hideSaved() {
-            request?.abort();
-            if (status.textContent) status.textContent = "";
-            if (!saved?.textContent) return;
+        function showInput(visible) {
+            if (secret.readOnly) return;
 
             clearTimeout(timer);
-            saved.textContent = "";
-            updateEye(false);
+            secret.type = visible ? "text" : "password";
+            updateEye(visible);
+            if (visible && unlockUrl) {
+                timer = setTimeout(() => showInput(false), revealDuration);
+            }
         }
 
-        async function revealSaved() {
+        function fillSecret(value, focusField) {
+            bootstrap.Tooltip.getInstance(toggle)?.dispose();
+            secret.readOnly = false;
+            secret.required = true;
+            secret.removeAttribute("placeholder");
+            showInput(false);
+            secret.value = value;
+            if (focusField) {
+                secret.focus();
+                secret.setSelectionRange(value.length, value.length);
+            }
+        }
+
+        function maskSecret() {
+            request?.abort();
+            status.textContent = "";
+            if (unlockUrl) showInput(false);
+        }
+
+        async function unlockSecret() {
+            if (request) return;
             const controller = new AbortController();
             request = controller;
             status.textContent = "";
+            bootstrap.Tooltip.getInstance(toggle)?.hide();
             toggle.setAttribute("aria-busy", "true");
+            secret.setAttribute("aria-busy", "true");
 
-            // Never send the editor’s fields with a reveal request.
+            // Never send the editor’s fields with a secret request.
             const data = new FormData();
             data.set("id", editor.elements.Id.value);
             data.set("__RequestVerificationToken", editor.elements.__RequestVerificationToken.value);
             try {
-                const value = await requestSecret(saved.dataset.source, data, "reveal", controller.signal);
-                if (controller.signal.aborted || document.hidden || secret.value) return;
+                const value = await requestSecret(unlockUrl, data, "unlock", controller.signal);
+                if (controller.signal.aborted || document.hidden || !secret.readOnly) return;
 
-                // Keep the stored value out of the editable, submitted field.
-                saved.textContent = value;
-                updateEye(true);
-                timer = setTimeout(hideSaved, revealDuration);
+                originalSecret = value;
+                fillSecret(value, document.activeElement === secret || document.activeElement === toggle);
             } catch {
                 if (!controller.signal.aborted) {
-                    status.textContent = "Couldn’t reveal the secret. Check your access and try again.";
+                    status.textContent = "Couldn’t unlock the " + secretName.textContent.toLowerCase() + ". Check your access and try again.";
                 }
             } finally {
                 request = null;
                 toggle.removeAttribute("aria-busy");
+                secret.removeAttribute("aria-busy");
             }
         }
 
@@ -182,27 +198,39 @@
             });
         }
         updateType();
+        if (secret.readOnly) {
+            bootstrap.Tooltip.getOrCreateInstance(toggle, {
+                title: "Unlock to edit", animation: false, customClass: "pe-none"
+            });
+            secret.addEventListener("keydown", event => {
+                if (secret.readOnly && event.key === "Enter") {
+                    event.preventDefault();
+                }
+            });
+            // Submit explicit blanks for server validation. Omit only an unchanged secret.
+            secret.addEventListener("input", () => {
+                if (!secret.readOnly && secret.value !== originalSecret) {
+                    secret.name = "secret";
+                } else {
+                    secret.removeAttribute("name");
+                }
+            });
+        }
         toggle.addEventListener("click", () => {
-            if (!editing || secret.value) {
-                showInput(secret.type === "password");
-            } else if (saved.textContent || request) {
-                hideSaved();
+            if (secret.readOnly) {
+                unlockSecret();
             } else {
-                revealSaved();
+                showInput(secret.type === "password");
             }
         });
-        secret.addEventListener("input", () => {
-            if (!editing) return;
-            if (!secret.value) showInput(false);
-            hideSaved();
-        });
-        editor.querySelector("#generate-password").addEventListener("click", hideSaved);
-        editor.addEventListener("submit", hideSaved);
+        editor.querySelector("#generate-password").addEventListener("click", maskSecret);
+        editor.addEventListener("submit", maskSecret);
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden) hideSaved();
+            if (document.hidden) maskSecret();
         });
         window.addEventListener("pagehide", () => {
-            hideSaved();
+            maskSecret();
+            originalSecret = undefined;
             secret.value = "";
             showInput(false);
         });

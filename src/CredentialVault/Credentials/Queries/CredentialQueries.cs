@@ -222,6 +222,7 @@ public sealed class CredentialQueries(VaultDb db, VaultAccess access, TimeProvid
                     ExpiresDate = credential.ExpiresDate,
                     Notes = credential.Notes
                 },
+                CredentialEditSnapshot.VersionOf(credential.SecretEncrypted),
                 credential.CreatedDate,
                 credential.LastRotatedDate,
                 credential.ModifiedDate,

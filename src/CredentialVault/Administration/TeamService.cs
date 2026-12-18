@@ -62,17 +62,14 @@ public sealed class TeamService(
             db.ChangeTracker.Clear();
         }
 
-        if (error != null || action != "Team owner assigned")
-        {
-            audit.Add(
-                category: "Admin",
-                action: action,
-                targetType: "Team",
-                targetId: team?.Id,
-                targetName: team?.Name,
-                vaultId: team?.Id,
-                failure: error);
-        }
+        audit.Add(
+            category: "Admin",
+            action: action,
+            targetType: "Team",
+            targetId: team?.Id,
+            targetName: team?.Name,
+            vaultId: team?.Id,
+            failure: error);
 
         await db.SaveChangesAsync();
 
@@ -119,7 +116,7 @@ public sealed class TeamService(
 
             db.Vaults.Add(team);
         }
-        else if (action != "Team owner assigned" || await access.RoleAsync(team.Id) == "Owner")
+        else
         {
             return Denied;
         }
@@ -131,20 +128,7 @@ public sealed class TeamService(
             return InvalidOwner;
         }
 
-        var member = await db.Members.FindAsync(team.Id, ownerId);
-
-        if (member == null)
-        {
-            AddMember(team.Id, user.Id, "Owner");
-        }
-        else if (member.Role == "Owner")
-        {
-            return InvalidOwner;
-        }
-        else
-        {
-            member.Role = "Owner";
-        }
+        AddMember(team.Id, user.Id, "Owner");
 
         audit.Add(
             category: "Admin",
@@ -175,16 +159,12 @@ public sealed class TeamService(
         var myRole = team == null ? null : await access.RoleAsync(vaultId);
 
         var leave = myRole != null && action == "Member left" && userId == access.UserId;
-        var adminDemotion = team != null && myRole != "Owner"
-            && action == "Member role changed" && role == "Viewer"
-            && await access.IsAdminAsync()
-            && await db.Members.AnyAsync(member => member.VaultId == vaultId
-                && member.UserId == userId && member.Role == "Owner");
+        var isAdmin = team != null && await access.IsAdminAsync();
 
         string? error = null;
         AppUser? target = null;
 
-        if (myRole != "Owner" && !leave && !adminDemotion)
+        if (myRole != "Owner" && !isAdmin && !leave)
         {
             error = Denied;
         }
@@ -219,14 +199,27 @@ public sealed class TeamService(
             ? "Account unavailable."
             : await ApplyMembershipAsync(vaultId, target, action, role: role, currentRole: currentRole);
 
-        audit.Add(
-            category: "Change",
-            action: action,
-            targetType: "User",
-            targetId: target?.Id,
-            targetName: target?.DisplayName,
-            vaultId: team?.Id,
-            failure: error);
+        if (error == null && isAdmin && target?.Id == access.UserId && action is "Member added" or "Member role changed")
+        {
+            audit.Add(
+                category: "Admin",
+                action: action == "Member added" ? $"Joined team as {role}" : $"Changed own team role to {role}",
+                targetType: "Team",
+                targetId: vaultId,
+                targetName: team!.Name,
+                vaultId: vaultId);
+        }
+        else
+        {
+            audit.Add(
+                category: "Change",
+                action: action,
+                targetType: "User",
+                targetId: target?.Id,
+                targetName: target?.DisplayName,
+                vaultId: team?.Id,
+                failure: error);
+        }
 
         await db.SaveChangesAsync();
 

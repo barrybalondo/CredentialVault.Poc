@@ -9,11 +9,12 @@ public sealed class MembersModel(MemberQueries queries, VaultAccess access, Team
 {
     public TeamInfo Team { get; private set; } = null!;
 
+    [BindProperty(SupportsGet = true)]
+    public bool FromAdmin { get; set; }
+
     public Guid MyId => access.UserId;
 
     public int CredentialCount => Team.CredentialCount;
-
-    public bool IsOwner => Team.IsOwner;
 
     public IReadOnlyList<TeamMember> People => Team.People;
 
@@ -29,6 +30,7 @@ public sealed class MembersModel(MemberQueries queries, VaultAccess access, Team
         }
 
         Team = team;
+        FromAdmin = team.UseAdminNavigation(FromAdmin);
 
         return Page();
     }
@@ -46,47 +48,8 @@ public sealed class MembersModel(MemberQueries queries, VaultAccess access, Team
         return search == null ? BadRequest() : new JsonResult(candidates);
     }
 
-    public async Task<IActionResult> OnGetOwnerCandidatesAsync(Guid vaultId, string? term)
-    {
-        var search = Suggestions.CanSearch(term) ? term : null;
-        var candidates = await queries.OwnerCandidatesAsync(vaultId, search, HttpContext.RequestAborted);
-
-        if (candidates == null)
-        {
-            return Forbid();
-        }
-
-        return search == null ? BadRequest() : new JsonResult(candidates);
-    }
-
     // Unknown actions must not render the page without loading its model.
     public IActionResult OnPost() => NotFound();
-
-    public async Task<IActionResult> OnPostAddOwnerAsync(Guid vaultId, Guid? ownerId)
-    {
-        if (!ModelState.IsValid)
-        {
-            return BadRequest();
-        }
-
-        var error = await teams.ManageAsync("Team owner assigned", vaultId, ownerId: ownerId ?? Guid.Empty);
-
-        if (error == TeamService.Denied)
-        {
-            return Forbid();
-        }
-
-        if (error != null)
-        {
-            ModelState.AddModelError(nameof(ownerId), error);
-
-            return await OnGetAsync(vaultId);
-        }
-
-        TempData["Success"] = "Owner added.";
-
-        return RedirectToPage(new { vaultId });
-    }
 
     public async Task<IActionResult> OnPostAddAsync(Guid vaultId, Guid? userId, string? search, string? role)
     {
@@ -147,9 +110,9 @@ public sealed class MembersModel(MemberQueries queries, VaultAccess access, Team
 
         if (MyId == userId && (action == "Member left" || action == "Member removed"))
         {
-            return RedirectToPage("/Index");
+            return RedirectToPage(FromAdmin && await access.IsAdminAsync() ? "/Admin/Teams" : "/Index");
         }
 
-        return RedirectToPage(new { vaultId });
+        return RedirectToPage(new { vaultId, fromAdmin = FromAdmin ? "true" : null });
     }
 }

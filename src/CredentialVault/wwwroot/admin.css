@@ -30,10 +30,6 @@
     min-width: 640px;
 }
 
-.admin-table.owner-table {
-    min-width: 0;
-}
-
 .member-role {
     grid-template-columns: 6.5rem max-content;
 }
@@ -140,29 +136,5 @@
 
     .admin-tabs .badge {
         display: none;
-    }
-}
-
-@media (max-width: 479.98px) {
-    .owner-table tr {
-        display: grid;
-    }
-
-    .owner-table thead th:last-child {
-        display: none;
-    }
-
-    .owner-table tbody th {
-        padding-bottom: .5rem;
-        border-bottom: 0;
-    }
-
-    .owner-table tbody td {
-        padding-top: 0;
-    }
-
-    .owner-table .member-role {
-        /* Align with the name after the avatar and gap. */
-        margin-inline-start: calc(36px + 1rem);
     }
 }

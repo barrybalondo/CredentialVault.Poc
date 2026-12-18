@@ -21,6 +21,18 @@ public sealed class EditModel(
     [BindProperty]
     public CredentialInput Input { get; set; } = new();
 
+    [BindProperty, FromForm]
+    public string? Snapshot { get; set; }
+
+    private string ConflictKey => $"CredentialConflict-{Id}";
+
+    public bool HasConflict => Id.HasValue && TempData[ConflictKey] is true;
+
+    public string SecretLabel => CredentialInput.SecretLabel(Input.Type);
+
+    // The binder converts an explicitly blank secret to null. Only an omitted field means keep it.
+    public bool RequiresSecretEntry => !Id.HasValue || ModelState.ContainsKey("secret");
+
     public Guid? OriginalVaultId { get; private set; }
 
     public string? OriginalName { get; private set; }
@@ -97,14 +109,14 @@ public sealed class EditModel(
         {
             secret = null;
 
-            if (!Id.HasValue)
+            if (RequiresSecretEntry)
             {
-                ModelState.AddModelError(nameof(secret), "Enter a secret before saving.");
+                ModelState.AddModelError(nameof(secret), $"{SecretLabel} is required.");
             }
         }
         else if (!ModelState.IsValid)
         {
-            ModelState.AddModelError(nameof(secret), "Re-enter the secret after correcting the form.");
+            ModelState.AddModelError(nameof(secret), $"Re-enter the {SecretLabel.ToLowerInvariant()} after correcting the form.");
         }
 
         if (!ModelState.IsValid)
@@ -130,16 +142,26 @@ public sealed class EditModel(
             return Page();
         }
 
-        var saved = await credentials.SaveAsync(Id, Input, secret);
+        var saved = await credentials.SaveAsync(Id, Input, secret, Snapshot);
 
-        if (!saved.HasValue)
+        if (saved == null)
         {
             return Forbid();
         }
 
-        TempData["Success"] = Id == null ? "Credential saved." : "Credential updated.";
+        if (saved.Conflict)
+        {
+            TempData[ConflictKey] = true;
 
-        return RedirectToPage("/Index", new { id = saved, Input.VaultId });
+            return RedirectToPage("/Credentials/Edit", new { id = saved.Id });
+        }
+
+        if (saved.Changed)
+        {
+            TempData["Success"] = Id == null ? "Credential saved." : "Credential updated.";
+        }
+
+        return RedirectToPage("/Index", new { id = saved.Id, Input.VaultId });
     }
 
     private async Task<bool> LoadExistingAsync(Guid id, bool initial)
@@ -154,6 +176,12 @@ public sealed class EditModel(
         if (!Environments.ContainsKey(item.Input.Environment))
         {
             throw new InvalidOperationException("The credential's environment is missing from the SQL lookup.");
+        }
+
+        // A validation retry must still compare against the version originally displayed.
+        if (initial)
+        {
+            Snapshot = credentials.ProtectEdit(id, item);
         }
 
         Input = initial ? item.Input : Input with { Type = item.Input.Type };

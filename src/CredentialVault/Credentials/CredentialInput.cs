@@ -46,6 +46,13 @@ public sealed record CredentialInput : IValidatableObject
 
     public DateOnly? ExpiresDate { get; init; }
 
+    public static string SecretLabel(string type) => type switch
+    {
+        "ApiKey" => "Token",
+        "OAuthClient" => "Client secret",
+        _ => "Password"
+    };
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Type == null || !Types.ContainsKey(Type))
