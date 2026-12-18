@@ -87,11 +87,6 @@ public sealed record CredentialInput : IValidatableObject
             yield return new ValidationResult("Enter the database server.", [nameof(Host)]);
         }
 
-        if (Type == "OAuthClient" && string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationResult("Enter the tenant ID.", [nameof(TenantId)]);
-        }
-
         if (Type == "OAuthClient" && string.IsNullOrWhiteSpace(Username))
         {
             yield return new ValidationResult("Enter the client ID.", [nameof(Username)]);

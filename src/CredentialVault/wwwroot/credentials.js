@@ -99,7 +99,7 @@
                     Database: "A database server and its sign-in details.",
                     ApiKey: "A token for accessing an API.",
                     Account: "A user or service account.",
-                    OAuthClient: "An application's tenant ID, client ID and client secret."
+                    OAuthClient: "An application's client ID and client secret."
                 }[type] || "";
             }
 

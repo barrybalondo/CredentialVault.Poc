@@ -233,15 +233,13 @@ public sealed class CredentialService(
             "reveal" => "Revealed secret",
             "copy" => "Copied secret",
             "connection" => "Copied connection string",
-            "azure" => "Copied AzureAd JSON",
             _ => null
         };
 
         if (item == null
             || action == null
             || (operation == "unlock" && !CredentialInput.Types.ContainsKey(item.Type))
-            || (operation == "connection" && item.Type != "Database")
-            || (operation == "azure" && item.Type != "OAuthClient"))
+            || (operation == "connection" && item.Type != "Database"))
         {
             return (action ?? "Secret request", null, "Access denied");
         }
@@ -250,7 +248,8 @@ public sealed class CredentialService(
         {
             var secret = protector.Unprotect(item.SecretEncrypted);
 
-            return (action, FormatSecret(item, operation, secret), null);
+            var value = operation == "connection" ? FormatConnectionString(item, secret) : secret;
+            return (action, value, null);
         }
         catch (CryptographicException)
         {
@@ -262,28 +261,15 @@ public sealed class CredentialService(
         }
     }
 
-    public static string FormatSecret(Credential item, string operation, string secret)
+    public static string FormatConnectionString(Credential item, string secret)
     {
-        if (operation == "connection")
+        return new SqlConnectionStringBuilder
         {
-            return new SqlConnectionStringBuilder
-            {
-                DataSource = item.Host ?? "",
-                InitialCatalog = item.DatabaseName ?? "",
-                UserID = item.Username ?? "",
-                Password = secret
-            }.ConnectionString;
-        }
-
-        if (operation == "azure")
-        {
-            return JsonSerializer.Serialize(new
-            {
-                AzureAd = new { item.TenantId, ClientId = item.Username, ClientSecret = secret }
-            });
-        }
-
-        return secret;
+            DataSource = item.Host ?? "",
+            InitialCatalog = item.DatabaseName ?? "",
+            UserID = item.Username ?? "",
+            Password = secret
+        }.ConnectionString;
     }
 
     private async Task<Credential?> EditableItemAsync(Guid id)
